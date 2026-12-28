@@ -200,9 +200,11 @@ void Initialize() {
 #endif
         LOG_ERROR(Network, "Failed to create interrupt pipe!");
     }
+#ifndef __PROSPERO__
     int flags = fcntl(interrupt_pipe_fd[0], F_GETFL);
     ASSERT_MSG(fcntl(interrupt_pipe_fd[0], F_SETFL, flags | O_NONBLOCK) == 0,
                "Failed to set nonblocking state for interrupt pipe");
+#endif
 }
 
 void Finalize() {
@@ -221,7 +223,11 @@ void InterruptSocketOperations() {
 
 void AcknowledgeInterrupt() {
     u8 value = 0;
+#ifdef __PROSPERO__
+    ssize_t ret = recv(interrupt_pipe_fd[0], &value, sizeof(value), MSG_DONTWAIT);
+#else
     ssize_t ret = read(interrupt_pipe_fd[0], &value, sizeof(value));
+#endif
     if (ret != 1 && errno != EAGAIN && errno != EWOULDBLOCK) {
         LOG_ERROR(Network, "Failed to acknowledge interrupt on shutdown");
     }
@@ -285,6 +291,13 @@ bool EnableNonBlock(int fd, bool enable) {
     } else {
         flags &= ~O_NONBLOCK;
     }
+#ifdef __PROSPERO__
+    constexpr int SoNbio = 0x1200;
+    const int value = enable ? 1 : 0;
+    if (setsockopt(fd, SOL_SOCKET, SoNbio, &value, sizeof(value)) == 0) {
+        return true;
+    }
+#endif
     return fcntl(fd, F_SETFL, flags) == 0;
 }
 

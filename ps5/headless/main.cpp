@@ -25,6 +25,9 @@
 #include <cstring>
 #include <sys/stat.h>
 extern "C" size_t eden_heap_last_failure(unsigned*, size_t*);
+// libavutil (its header is not on this file's include path).
+extern "C" int av_cpu_count(void);
+extern "C" void av_cpu_force_count(int count);
 // src/guest_memory_service.inc: whether this session may use the swap store (Swap file).
 extern "C" void eden_swap_session(int allowed) __attribute__((weak));
 #endif
@@ -548,6 +551,15 @@ int main(int argc, char** argv) {
                 setenv(entry.substr(0, split).c_str(), entry.c_str() + split + 1, 1);
                 std::printf("EDEN_ENV %s\n", entry.c_str());
             }
+        }
+        // FFmpeg's decoders ask for one thread per CPU it counts. What it counts here is reported;
+        // EDEN_VIDEO_THREADS (env.txt) replaces the six they get.
+        {
+            const int counted = av_cpu_count();
+            const char* const chosen = std::getenv("EDEN_VIDEO_THREADS");
+            const int threads = chosen != nullptr ? std::atoi(chosen) : 6;
+            if (threads > 0) av_cpu_force_count(threads);
+            std::fprintf(stderr, "EDEN_VIDEO_THREADS counted=%d used=%d\n", counted, av_cpu_count());
         }
         // The console's defaults for the core's switches (env.txt above wins). Without a fastmem
         // arena every guest read of a GPU-tracked page is a call; a Switch 2 title's reads of

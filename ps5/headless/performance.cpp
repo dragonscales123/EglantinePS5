@@ -376,6 +376,15 @@ void PlaceSecondary(const char* name) {
                              : std::strcmp(name, "GPUBack") == 0 ? back_cpu
                                                                   : -1;
         cpus = own_cpu >= 0 && own_cpu < 64 ? 1ULL << own_cpu : shared;
+        // A movie's decoder, and dav1d's workers, which start with its CPU set: also the siblings of
+        // the GPU threads, which have little to do while a movie fills the screen. On the shared CPUs
+        // alone a 1080p60 AV1 movie (Ocarina of Time's intro) lost 8% of its frames.
+        if (own_cpu < 0 && forced_shared == 0 && std::strcmp(name, "nx2:vdec") == 0)
+            for (unsigned cpu = 0; cpu < 64; ++cpu)
+                if (topology_allowed_valid && CPU_ISSET(cpu, &topology_allowed) &&
+                    std::find(worker_cpus.begin(), worker_cpus.end(), cpu) == worker_cpus.end() &&
+                    static_cast<long>(cpu) != back_cpu)
+                    cpus |= 1ULL << cpu;
     }
     cpuset_t mask{};
     for (unsigned cpu = 0; cpu < 64; ++cpu)
