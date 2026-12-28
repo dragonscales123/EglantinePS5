@@ -25,6 +25,10 @@ enum class WindowSystemType {
     Cocoa,
     Android,
     Xcb,
+#if !defined(__PROSPERO__)
+#else
+    PS5,
+#endif
 };
 
 class EmuWindow {

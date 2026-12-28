@@ -202,14 +202,22 @@ const CPUCaps g_cpu_caps = [] {
         if (caps.tsc_crystal_ratio_denominator) {
             caps.tsc_frequency = u64(caps.crystal_frequency)
                 * caps.tsc_crystal_ratio_numerator / caps.tsc_crystal_ratio_denominator;
+#if !defined(__PROSPERO__)
         } else {
             caps.tsc_frequency = X64::EstimateRDTSCFrequency();
+#endif
         }
     }
 
+#if !defined(__PROSPERO__)
     if (caps.invariant_tsc && caps.tsc_frequency == 0) {
         caps.tsc_frequency = X64::EstimateRDTSCFrequency();
     }
+#else
+    if (caps.invariant_tsc && caps.tsc_frequency < 1'000'000'000ULL) {
+        caps.tsc_frequency = X64::EstimateRDTSCFrequency();
+    }
+#endif
 
     if (max_std_fn >= 0x16) {
         __cpuid(cpu_id, 0x16);
@@ -219,8 +227,6 @@ const CPUCaps g_cpu_caps = [] {
     }
     return caps;
 }();
-
-#else
 
 #endif
 

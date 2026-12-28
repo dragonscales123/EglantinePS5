@@ -632,7 +632,11 @@ AppLoader_DeconstructedRomDirectory::LoadResult AppLoader_DeconstructedRomDirect
     const std::optional<u32> seed = Core::Det::RngSeed();
     std::uintptr_t aslr_offset =
         ((seed ? u64{*seed} : Common::Random::Random64(0)) << 12) &
+#ifdef __PROSPERO__
+        0xffc000;
+#else
         0xfff000;
+#endif
     if (const auto pinned = system.TakeFreshBootCodeAslrOffset(metadata.GetTitleID())) {
         struct CodeBounds {
             u64 code_base{};

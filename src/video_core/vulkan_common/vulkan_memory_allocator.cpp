@@ -8,6 +8,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <thread>
+#include <chrono>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -31,6 +33,10 @@
 #include "video_core/vulkan_common/vulkan_wrapper.h"
 #include "video_core/gpu_logging/gpu_logging.h"
 #include "common/settings.h"
+
+#ifdef __PROSPERO__
+extern "C" [[gnu::weak]] std::size_t eden_memory_recover(std::size_t bytes) noexcept;
+#endif
 
 namespace Vulkan {
 namespace {
@@ -96,6 +102,35 @@ namespace {
         return n <= 32 || (n & 0xFF) == 0;
     }
 
+#ifdef __PROSPERO__
+    template <typename Allocate>
+    VkResult RetryAfterRecovery(VkResult result, u64 bytes, Allocate&& allocate) {
+        if (result != VK_ERROR_OUT_OF_DEVICE_MEMORY || &eden_memory_recover == nullptr) {
+            return result;
+        }
+        constexpr u64 step = u64{16} << 20;
+        const u64 want = std::clamp<u64>(bytes, step, u64{128} << 20) + step;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{4};
+        u32 granted{};
+        while (result == VK_ERROR_OUT_OF_DEVICE_MEMORY && granted < 8 &&
+               std::chrono::steady_clock::now() < deadline) {
+            const u64 recovered = eden_memory_recover(static_cast<std::size_t>(want));
+            result = allocate();
+            if (recovered >= want) {
+                ++granted;
+            } else if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{recovered == 0 ? 50 : 10});
+            }
+        }
+        static std::atomic<u32> logged{};
+        if (logged.fetch_add(1, std::memory_order_relaxed) < 64) {
+            LOG_WARNING(Render_Vulkan, "Out of device memory: asked for {} MiB back, retry {}",
+                        want >> 20, result == VK_SUCCESS ? "succeeded" : "failed");
+        }
+        return result;
+    }
+#endif
+
     VkResult CreateBufferWithFallback(VmaAllocator allocator, const VkBufferCreateInfo& ci,
                                       const VmaAllocationCreateInfo& alloc_ci,
                                       VkDeviceSize min_alignment, VkBuffer& handle,
@@ -114,6 +149,9 @@ namespace {
         VmaAllocationCreateInfo relaxed = alloc_ci;
         relaxed.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
         result = create(relaxed);
+#ifdef __PROSPERO__
+        result = RetryAfterRecovery(result, ci.size, [&] { return create(relaxed); });
+#endif
         if (result == VK_SUCCESS) {
             if (logged.fetch_add(1, std::memory_order_relaxed) < 32) {
                 LOG_WARNING(Render_Vulkan,
@@ -449,6 +487,13 @@ vk::Image MemoryAllocator::CreateImage(const VkImageCreateInfo &ci, bool dedicat
         VmaAllocationCreateInfo relaxed = alloc_ci;
         relaxed.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
         result = vmaCreateImage(allocator, &ci, &relaxed, &handle, &allocation, &alloc_info);
+#ifdef __PROSPERO__
+        const u64 recovery_bytes = u64{ci.extent.width} * ci.extent.height * ci.extent.depth *
+                                   ci.arrayLayers * 4;
+        result = RetryAfterRecovery(result, recovery_bytes, [&] {
+            return vmaCreateImage(allocator, &ci, &relaxed, &handle, &allocation, &alloc_info);
+        });
+#endif
         if (result == VK_SUCCESS && device_strict && spills != nullptr) {
             spills->over_budget_count.fetch_add(1, std::memory_order_relaxed);
             spills->over_budget_bytes.fetch_add(alloc_info.size, std::memory_order_relaxed);

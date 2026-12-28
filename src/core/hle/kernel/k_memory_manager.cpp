@@ -21,6 +21,12 @@
 #include "core/hle/kernel/kernel.h"
 #include "core/hle/kernel/svc_results.h"
 
+#ifdef __PROSPERO__
+namespace Common {
+void CommitGuestMemoryOnHandOut(u64 offset, std::size_t bytes) noexcept;
+}
+#endif
+
 namespace Kernel {
 
 namespace {
@@ -205,6 +211,10 @@ KPhysicalAddress KMemoryManager::AllocateAndOpenContinuous(size_t num_pages, siz
     if (allocated_block == 0) {
         return 0;
     }
+#ifdef __PROSPERO__
+    ::Common::CommitGuestMemoryOnHandOut(
+        GetInteger(allocated_block) - Core::DramMemoryMap::Base, num_pages * PageSize);
+#endif
 
     if (m_has_optimized_process[static_cast<size_t>(pool)]) {
         chosen_manager->TrackUnoptimizedAllocation(m_system.Kernel(), allocated_block, num_pages);
@@ -250,6 +260,11 @@ Result KMemoryManager::AllocatePageGroupImpl(KPageGroup* out, size_t num_pages, 
                 if (allocated_block == 0) {
                     break;
                 }
+#ifdef __PROSPERO__
+                ::Common::CommitGuestMemoryOnHandOut(
+                    GetInteger(allocated_block) - Core::DramMemoryMap::Base,
+                    pages_per_alloc * PageSize);
+#endif
 
                 ON_RESULT_FAILURE_2 {
                     cur_manager->Free(allocated_block, pages_per_alloc);

@@ -16,7 +16,9 @@ namespace Vulkan {
 std::shared_ptr<Common::DynamicLibrary> OpenLibrary(
     [[maybe_unused]] Core::Frontend::GraphicsContext* context) {
     LOG_DEBUG(Render_Vulkan, "Looking for a Vulkan library");
-#if defined(__ANDROID__) && defined(ARCHITECTURE_arm64)
+#if defined(PS5_NATIVE)
+    return std::make_shared<Common::DynamicLibrary>();
+#elif defined(__ANDROID__) && defined(ARCHITECTURE_arm64)
     return context->GetDriverLibrary();
 #else
     auto library = std::make_shared<Common::DynamicLibrary>();

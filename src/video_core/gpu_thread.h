@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eglantine Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if !defined(__PROSPERO__)
+#else
+#include <pthread.h>
+#include <condition_variable>
+#endif
+
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -109,7 +115,11 @@ struct CommandDataContainer {
 };
 
 struct SynchState final {
+#if !defined(__PROSPERO__)
     using CommandQueue = Common::SPSCQueue<CommandDataContainer>;
+#else
+    using CommandQueue = Common::SPSCQueue<CommandDataContainer, 8>;
+#endif
     std::mutex write_lock;
     CommandQueue queue;
     u64 last_fence{};
@@ -121,6 +131,10 @@ class ThreadManager final {
 public:
     explicit ThreadManager(Core::System& system_);
     ~ThreadManager();
+#if !defined(__PROSPERO__)
+#else
+    void Stop();
+#endif
 
     void StartThread(VideoCore::RendererBase& renderer, Core::Frontend::GraphicsContext& context,
                      Tegra::Control::Scheduler& scheduler, std::function<void()> on_exit = {});
@@ -147,7 +161,15 @@ private:
     Core::System& system;
     VideoCore::RasterizerInterface* rasterizer = nullptr;
     SynchState state;
+#if !defined(__PROSPERO__)
     std::jthread thread;
+#else
+    void RunWorker(VideoCore::RendererBase&, Core::Frontend::GraphicsContext&,
+                   Tegra::Control::Scheduler&, std::function<void()> on_exit);
+    pthread_t thread{};
+    std::stop_source stop_source;
+    bool thread_joinable{};
+#endif
 };
 
 }

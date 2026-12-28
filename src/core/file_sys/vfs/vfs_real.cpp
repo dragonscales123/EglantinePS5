@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eglantine Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if !defined(__PROSPERO__)
+#else
+#include <cstdio>
+#include "headless/native_directory_metadata.h"
+#endif
+
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -57,7 +63,11 @@ size_t MaxOpenFiles() {
         return static_cast<size_t>(std::max<rlim_t>(rl.rlim_cur, 576) - 512);
     }();
 #endif
+#if !defined(__PROSPERO__)
     return (std::min)(size_t{8192}, limit);
+#else
+    return (std::min)(size_t{128}, limit);
+#endif
 }
 
 bool IsWithinRoot(std::string_view root, std::string_view full_path) {
@@ -86,7 +96,13 @@ constexpr FS::FileAccessMode ModeFlagsToFileAccessMode(OpenMode mode) {
 
 }
 
+#if !defined(__PROSPERO__)
 RealVfsFilesystem::RealVfsFilesystem() : VfsFilesystem(nullptr) {}
+#else
+RealVfsFilesystem::RealVfsFilesystem() : VfsFilesystem(nullptr) {
+    std::fprintf(stderr, "EDEN_VFS_CACHE max_open_files=%zu\n", MaxOpenFiles());
+}
+#endif
 RealVfsFilesystem::~RealVfsFilesystem() {
     in_dtor = true;
 }
@@ -526,7 +542,19 @@ bool RealVfsDirectory::DeleteSubdirectoryRecursive(std::string_view name) {
 }
 
 std::vector<VirtualFile> RealVfsDirectory::GetFiles() const {
+#if !defined(__PROSPERO__)
     return IterateEntries<RealVfsFile, VfsFile>();
+#else
+    if (perms == OpenMode::AllowAppend) return {};
+    std::error_code error;
+    const auto entries = Eden::ReadNativeDirectoryMetadata(path, false, error);
+    if (error) { LOG_ERROR(Common_Filesystem, "Directory enumeration failed: {}: {}", path, error.message()); return {}; }
+    std::vector<VirtualFile> out;
+    out.reserve(entries.size());
+    for (const auto& entry : entries)
+        out.push_back(base.OpenFileFromEntry(FS::PathToUTF8String(entry.path), entry.size, perms));
+    return out;
+#endif
 }
 
 FileTimeStampRaw RealVfsDirectory::GetFileTimeStamp(std::string_view path_) const {
@@ -553,7 +581,19 @@ FileTimeStampRaw RealVfsDirectory::GetFileTimeStamp(std::string_view path_) cons
 }
 
 std::vector<VirtualDir> RealVfsDirectory::GetSubdirectories() const {
+#if !defined(__PROSPERO__)
     return IterateEntries<RealVfsDirectory, VfsDirectory>();
+#else
+    if (perms == OpenMode::AllowAppend) return {};
+    std::error_code error;
+    const auto entries = Eden::ReadNativeDirectoryMetadata(path, true, error);
+    if (error) { LOG_ERROR(Common_Filesystem, "Directory enumeration failed: {}: {}", path, error.message()); return {}; }
+    std::vector<VirtualDir> out;
+    out.reserve(entries.size());
+    for (const auto& entry : entries)
+        out.push_back(base.OpenDirectory(FS::PathToUTF8String(entry.path), perms));
+    return out;
+#endif
 }
 
 bool RealVfsDirectory::IsWritable() const {

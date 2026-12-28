@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eglantine Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if !defined(__PROSPERO__)
+#else
+#include "headless/fiber_stack.h"
+#endif
+
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -28,7 +33,11 @@ struct Fiber::FiberImpl {
     FiberImpl() {}
 
     u32 canary_1 = CANARY_VALUE;
+#if !defined(__PROSPERO__)
     std::unique_ptr<u8[]> stack;
+#else
+    ::Eden::FiberStack stack;
+#endif
     u32 canary_2 = CANARY_VALUE;
 
     boost::context::detail::fcontext_t context{};
@@ -50,8 +59,13 @@ void Fiber::SetRewindPoint(std::function<void()>&& rewind_func) {
 
 Fiber::Fiber(std::function<void()>&& entry_point_func) : impl{std::make_unique<FiberImpl>()} {
     impl->entry_point = std::move(entry_point_func);
+#if !defined(__PROSPERO__)
     impl->stack.reset(new u8[DEFAULT_STACK_SIZE]);
     impl->stack_limit = impl->stack.get();
+#else
+    impl->stack.Allocate(DEFAULT_STACK_SIZE);
+    impl->stack_limit = impl->stack.data();
+#endif
     u8* stack_base = impl->stack_limit + DEFAULT_STACK_SIZE;
     impl->context = boost::context::detail::make_fcontext(stack_base, DEFAULT_STACK_SIZE, [](boost::context::detail::transfer_t transfer) -> void {
         auto* fiber = static_cast<Fiber*>(transfer.data);

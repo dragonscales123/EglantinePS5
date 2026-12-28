@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eglantine Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if !defined(__PROSPERO__)
+#else
+#include "headless/native_directory.h"
+#endif
+
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -328,7 +333,11 @@ bool RemoveDirContentsRecursively(const fs::path& path) {
 
     std::error_code ec;
 
+#if !defined(__PROSPERO__)
     for (const auto& entry : fs::directory_iterator(path, ec)) {
+#else
+    for (const auto& entry : Eden::ReadNativeDirectory(path, ec)) {
+#endif
         if (ec) {
             LOG_ERROR(Common_Filesystem,
                       "Failed to completely enumerate the directory at path={}, ec_message={}",

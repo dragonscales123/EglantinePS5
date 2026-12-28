@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eglantine Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if !defined(__PROSPERO__)
+#else
+#include "common/string_util.h"
+#endif
+
 // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -16,11 +21,19 @@ constexpr u64 NAND_USER_SIZE = 0x680000000;
 constexpr u64 NAND_SYSTEM_SIZE = 0xA0000000;
 constexpr u64 NAND_TOTAL_SIZE = 0x747C00000;
 
+#if !defined(__PROSPERO__)
 BISFactory::BISFactory(VirtualDir nand_root_, VirtualDir load_root_, VirtualDir dump_root_)
+#else
+BISFactory::BISFactory(VirtualDir nand_root_, VirtualDir load_root_, VirtualDir dump_root_, VirtualDir firmware_root)
+#endif
     : nand_root(std::move(nand_root_)), load_root(std::move(load_root_)),
       dump_root(std::move(dump_root_)),
       sysnand_cache(std::make_unique<RegisteredCache>(
+#if !defined(__PROSPERO__)
           GetOrCreateDirectoryRelative(nand_root, "/system/Contents/registered"))),
+#else
+          firmware_root ? std::move(firmware_root) : GetOrCreateDirectoryRelative(nand_root, "/system/Contents/registered"))),
+#endif
       usrnand_cache(std::make_unique<RegisteredCache>(
           GetOrCreateDirectoryRelative(nand_root, "/user/Contents/registered"))),
       sysnand_placeholder(std::make_unique<PlaceholderCache>(
@@ -59,7 +72,15 @@ VirtualDir BISFactory::GetModificationLoadRoot(u64 title_id) const {
         return nullptr;
     if (load_root == nullptr)
         return nullptr;
+#if !defined(__PROSPERO__)
     return GetOrCreateDirectoryRelative(load_root, fmt::format("/{:016X}", title_id));
+#else
+    const auto wanted = fmt::format("{:016X}", title_id);
+    if (load_root != nullptr)
+        for (const auto& folder : load_root->GetSubdirectories())
+            if (Common::ToUpper(folder->GetName()) == wanted) return folder;
+    return nullptr;
+#endif
 }
 
 VirtualDir BISFactory::GetModificationDumpRoot(u64 title_id) const {

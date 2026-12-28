@@ -243,6 +243,9 @@ try
         }
     }
 
+#ifdef __PROSPERO__
+    PresentLoading();
+#endif
     Report();
 } catch (const vk::Exception& exception) {
     LOG_ERROR(Render_Vulkan, "Vulkan initialization failed with error: {}", exception.what());
@@ -310,13 +313,25 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
     scheduler.Flush(*frame->render_ready);
 
     present_manager.Present(frame);
-#ifdef HAS_LSFG
+#if defined(HAS_LSFG) || defined(__PROSPERO__)
     scheduler.DispatchWork();
 #endif
 
     gpu.RendererFrameEndNotify();
     rasterizer.TickFrame();
 }
+
+#ifdef __PROSPERO__
+void RendererVulkan::PresentLoading() {
+    Frame* frame = present_manager.GetRenderFrame();
+    scheduler.RequestOutsideRenderPassOperationContext();
+    blit_swapchain.DrawToFrame(device, rasterizer, frame, {},
+                              render_window.GetFramebufferLayout(), swapchain.GetImageCount(),
+                              swapchain.GetImageViewFormat());
+    scheduler.Flush(*frame->render_ready);
+    present_manager.Present(frame);
+}
+#endif
 
 void RendererVulkan::Report() const {
     using namespace Common::Literals;
@@ -437,3 +452,11 @@ void RendererVulkan::RenderAppletCaptureLayer(
 }
 
 }
+
+#ifdef __PROSPERO__
+namespace Eden {
+void PresentVulkanLoading(VideoCore::RendererBase& renderer) {
+    static_cast<Vulkan::RendererVulkan&>(renderer).PresentLoading();
+}
+}
+#endif

@@ -19,6 +19,9 @@
 #include "audio_core/sink/null_sink.h"
 #include "common/logging.h"
 #include "common/settings_enums.h"
+#if defined(__PROSPERO__) || defined(EDEN_NATIVE_AUDIO_SINK)
+#include "devices.h"
+#endif
 
 namespace AudioCore::Sink {
 namespace {
@@ -109,6 +112,9 @@ std::vector<std::string> GetDeviceListForSink(Settings::AudioEngine sink_id, boo
 }
 
 std::unique_ptr<Sink> CreateSinkFromID(Settings::AudioEngine sink_id, std::string_view device_id) {
+#if defined(__PROSPERO__) || defined(EDEN_NATIVE_AUDIO_SINK)
+    if (device_id == "ps5") return std::make_unique<Eden::AudioSink>();
+#endif
     return GetOutputSinkDetails(sink_id).factory(device_id);
 }
 

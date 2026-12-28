@@ -552,6 +552,17 @@ bool ArmDynarmic64::MakeJit(Common::PageTable* page_table, std::size_t address_s
         config.fastmem_pointer = std::nullopt;
         config.fastmem_exclusive_access = false;
     }
+#ifdef __PROSPERO__
+    static const u32 requested_mib = [] {
+        const char* const value = std::getenv("EDEN_PS5_CODE_CACHE_MIB");
+        return value != nullptr
+                   ? std::clamp<u32>(static_cast<u32>(std::atoi(value)), 64, 336) & ~1U
+                   : 0U;
+    }();
+    config.code_cache_size =
+        static_cast<u32>((requested_mib != 0 ? requested_mib : m_core_index < 3 ? 256U : 128U) *
+                         1_MiB);
+#endif
     return Dynarmic::TryCreateJit(config, m_jit);
 }
 

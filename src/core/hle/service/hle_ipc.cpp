@@ -368,6 +368,23 @@ std::vector<u8> HLERequestContext::ReadBufferCopy(std::size_t buffer_index) cons
     }
 }
 
+namespace {
+template <typename GuestMemory>
+std::span<const u8> ReadGuestBuffer([[maybe_unused]] Core::Memory::Memory& memory, GuestMemory& gm, u64 address,
+                                    std::size_t size, Common::ScratchBuffer<u8>& scratch) {
+#if defined(__PROSPERO__)
+    (void)gm;
+    scratch.resize_destructive(size);
+    if (size != 0) {
+        memory.ReadBlockUnsafe(address, scratch.data(), size);
+    }
+    return std::span<const u8>{scratch.data(), size};
+#else
+    return gm.Read(address, size, &scratch);
+#endif
+}
+}
+
 std::span<const u8> HLERequestContext::ReadBufferA(std::size_t buffer_index) const {
     if (is_replay) {
         if (buffer_index < replay_buffer_a.size()) {
@@ -380,8 +397,8 @@ std::span<const u8> HLERequestContext::ReadBufferA(std::size_t buffer_index) con
     ASSERT_OR_EXECUTE_MSG(
         BufferDescriptorA().size() > buffer_index, { return {}; },
         "BufferDescriptorA invalid buffer_index {}", buffer_index);
-    return gm.Read(BufferDescriptorA()[buffer_index].Address(),
-                   BufferDescriptorA()[buffer_index].Size(), &read_buffer_data_a[buffer_index]);
+    return ReadGuestBuffer(memory, gm, BufferDescriptorA()[buffer_index].Address(),
+                           BufferDescriptorA()[buffer_index].Size(), read_buffer_data_a[buffer_index]);
 }
 
 std::span<const u8> HLERequestContext::ReadBufferX(std::size_t buffer_index) const {
@@ -396,8 +413,8 @@ std::span<const u8> HLERequestContext::ReadBufferX(std::size_t buffer_index) con
     ASSERT_OR_EXECUTE_MSG(
         BufferDescriptorX().size() > buffer_index, { return {}; },
         "BufferDescriptorX invalid buffer_index {}", buffer_index);
-    return gm.Read(BufferDescriptorX()[buffer_index].Address(),
-                   BufferDescriptorX()[buffer_index].Size(), &read_buffer_data_x[buffer_index]);
+    return ReadGuestBuffer(memory, gm, BufferDescriptorX()[buffer_index].Address(),
+                           BufferDescriptorX()[buffer_index].Size(), read_buffer_data_x[buffer_index]);
 }
 
 std::span<const u8> HLERequestContext::ReadBuffer(std::size_t buffer_index) const {
@@ -422,14 +439,14 @@ std::span<const u8> HLERequestContext::ReadBuffer(std::size_t buffer_index) cons
         ASSERT_OR_EXECUTE_MSG(
             BufferDescriptorA().size() > buffer_index, { return {}; },
             "BufferDescriptorA invalid buffer_index {}", buffer_index);
-        return gm.Read(BufferDescriptorA()[buffer_index].Address(),
-                       BufferDescriptorA()[buffer_index].Size(), &read_buffer_data_a[buffer_index]);
+        return ReadGuestBuffer(memory, gm, BufferDescriptorA()[buffer_index].Address(),
+                               BufferDescriptorA()[buffer_index].Size(), read_buffer_data_a[buffer_index]);
     } else {
         ASSERT_OR_EXECUTE_MSG(
             BufferDescriptorX().size() > buffer_index, { return {}; },
             "BufferDescriptorX invalid buffer_index {}", buffer_index);
-        return gm.Read(BufferDescriptorX()[buffer_index].Address(),
-                       BufferDescriptorX()[buffer_index].Size(), &read_buffer_data_x[buffer_index]);
+        return ReadGuestBuffer(memory, gm, BufferDescriptorX()[buffer_index].Address(),
+                               BufferDescriptorX()[buffer_index].Size(), read_buffer_data_x[buffer_index]);
     }
 }
 

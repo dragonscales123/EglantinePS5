@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eglantine Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if !defined(__PROSPERO__)
+#else
+namespace VideoCore { class RendererBase; }
+namespace Eden { bool LoadingTick(VideoCore::RendererBase&, bool idle); }
+#endif
+
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -163,14 +169,26 @@ ThreadManager::ThreadManager(Core::System& system_)
     : system{system_}
 {}
 
+#if !defined(__PROSPERO__)
 ThreadManager::~ThreadManager() = default;
+#else
+ThreadManager::~ThreadManager() { Stop(); }
+#endif
 
+#if !defined(__PROSPERO__)
 void ThreadManager::StartThread(VideoCore::RendererBase& renderer,
                                 Core::Frontend::GraphicsContext& context,
                                 Tegra::Control::Scheduler& scheduler,
                                 std::function<void()> on_exit) {
     rasterizer = renderer.ReadRasterizer();
     thread = std::jthread([&, on_exit = std::move(on_exit)](std::stop_token stop_token) {
+#else
+void ThreadManager::RunWorker(VideoCore::RendererBase& renderer,
+                              Core::Frontend::GraphicsContext& context,
+                              Tegra::Control::Scheduler& scheduler,
+                              std::function<void()> on_exit) {
+    const auto stop_token = stop_source.get_token();
+#endif
         SCOPE_EXIT {
             if (on_exit) {
                 on_exit();
@@ -275,8 +293,22 @@ void ThreadManager::StartThread(VideoCore::RendererBase& renderer,
                     continue;
                 }
             } else {
+#if !defined(__PROSPERO__)
+#else
+                if (Eden::LoadingTick(renderer, false)) {
+                    if (!state.queue.TryPop(next)) {
+                        Eden::LoadingTick(renderer, true);
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                        continue;
+                    }
+                } else {
+#endif
                 Profile::Scope scope{Profile::Zone::Idle};
                 state.queue.PopWait(next, stop_token);
+#if !defined(__PROSPERO__)
+#else
+                }
+#endif
             }
             if (stop_token.stop_requested() || system.IsStopRequested()) {
                 break;
@@ -378,7 +410,9 @@ void ThreadManager::StartThread(VideoCore::RendererBase& renderer,
             }
             SignalCommand(state, next.fence, next.block);
         }
+#if !defined(__PROSPERO__)
     });
+#endif
 }
 
 void ThreadManager::SubmitList(s32 channel, Tegra::CommandList&& entries, bool is_async) {
@@ -434,7 +468,15 @@ u64 ThreadManager::PushCommand(CommandData&& command_data, bool block, bool is_a
     if (Core::Det::g_mode_requested) {
         Core::Det::GpuNotePush();
     }
+#if !defined(__PROSPERO__)
     state.queue.EmplaceWait(std::move(command_data), fence, block);
+#else
+    while (!stop_source.stop_requested() &&
+           !state.queue.TryEmplace(std::move(command_data), fence, block))
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+    if (stop_source.stop_requested())
+        return state.signaled_fence.load(std::memory_order_relaxed);
+#endif
     if (Tegra::Nx2PendingWake::On()) [[unlikely]] {
         Tegra::Nx2PendingWake::Wake(Tegra::Nx2PendingWake::push_seq, Tegra::Nx2PendingWake::ByPush);
     }
@@ -445,7 +487,11 @@ u64 ThreadManager::PushCommand(CommandData&& command_data, bool block, bool is_a
             Core::Det::GpuWindow(system, "blocking-command");
             lk.lock();
         }
+#if !defined(__PROSPERO__)
         state.cv.wait(lk, thread.get_stop_token(), [this, fence] {
+#else
+        state.cv.wait(lk, stop_source.get_token(), [this, fence] {
+#endif
             return fence <= state.signaled_fence.load(std::memory_order_relaxed);
         });
     }
@@ -454,16 +500,92 @@ u64 ThreadManager::PushCommand(CommandData&& command_data, bool block, bool is_a
 }
 
 void ThreadManager::RequestStop() {
+#ifdef __PROSPERO__
+    stop_source.request_stop();
+#else
     thread.request_stop();
+#endif
 }
 
 void ThreadManager::NotifyShutdown() {
+#if !defined(__PROSPERO__)
     if (thread.joinable()) {
         thread.request_stop();
         thread.join();
     }
+#else
+    Stop();
+#endif
     Core::Det::GpuThreadStopped();
     VideoCommon::GpuSplit::Get().Stop();
 }
 
 }
+
+#if !defined(__PROSPERO__)
+#else
+#include <memory>
+#include <cstdio>
+#include <system_error>
+#include "headless/diagnostics.h"
+#include "headless/gpu_failure.h"
+
+namespace VideoCommon::GPUThread {
+void ThreadManager::StartThread(VideoCore::RendererBase& renderer,
+        Core::Frontend::GraphicsContext& context, Tegra::Control::Scheduler& scheduler,
+        std::function<void()> on_exit) {
+    Stop();
+    (void)Eden::TakeGpuFailure();
+    stop_source = std::stop_source{};
+    rasterizer = renderer.ReadRasterizer();
+    const auto check = [](int result) {
+        if (result) throw std::system_error(result, std::generic_category(), "PS5 GPU worker");
+    };
+    pthread_attr_t attributes;
+    check(pthread_attr_init(&attributes));
+    struct DestroyAttributes {
+        pthread_attr_t* attributes;
+        ~DestroyAttributes() {
+            if (pthread_attr_destroy(attributes)) std::terminate();
+        }
+    } cleanup{&attributes};
+    check(pthread_attr_setstacksize(&attributes, 1024 * 1024));
+    struct StartData {
+        ThreadManager* owner;
+        VideoCore::RendererBase& renderer;
+        Core::Frontend::GraphicsContext& context;
+        Tegra::Control::Scheduler& scheduler;
+        std::function<void()> on_exit;
+    };
+    auto data = std::make_unique<StartData>(StartData{this, renderer, context, scheduler, std::move(on_exit)});
+    check(pthread_create(&thread, &attributes, [](void* opaque) noexcept -> void* {
+        const std::unique_ptr<StartData> start{static_cast<StartData*>(opaque)};
+        try {
+            start->owner->RunWorker(start->renderer, start->context, start->scheduler,
+                                    std::move(start->on_exit));
+        } catch (const std::exception& error) {
+            Eden::Report("GPU worker", error.what());
+            Eden::RecordGpuFailure(std::current_exception());
+            start->owner->stop_source.request_stop();
+        } catch (...) {
+            Eden::Report("GPU worker", "Unknown exception");
+            Eden::RecordGpuFailure(std::current_exception());
+            start->owner->stop_source.request_stop();
+        }
+        return nullptr;
+    }, data.get()));
+    data.release();
+    thread_joinable = true;
+    std::puts("EDEN_GPU_WORKER_STACK bytes=1048576");
+}
+
+void ThreadManager::Stop() {
+    stop_source.request_stop();
+    if (thread_joinable) {
+        if (pthread_join(thread, nullptr)) std::terminate();
+        thread_joinable = false;
+    }
+}
+}
+
+#endif

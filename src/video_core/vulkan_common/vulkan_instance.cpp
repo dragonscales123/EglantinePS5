@@ -27,6 +27,8 @@
 #include "video_core/vulkan_common/streamline.h"
 #endif
 
+extern "C" VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance, const char*);
+
 namespace Vulkan {
 namespace {
 
@@ -49,6 +51,11 @@ namespace {
     std::vector<const char*> extensions;
     extensions.reserve(6);
     switch (window_type) {
+#if defined(__PROSPERO__)
+    case Core::Frontend::WindowSystemType::PS5:
+        extensions.push_back(VK_KHR_DISPLAY_EXTENSION_NAME);
+        break;
+#endif
     case Core::Frontend::WindowSystemType::Headless:
         break;
 #ifdef _WIN32
@@ -67,7 +74,7 @@ namespace {
     case Core::Frontend::WindowSystemType::Xcb:
         extensions.push_back(VK_KHR_XCB_SURFACE_EXTENSION_NAME);
         break;
-#else
+#elif !defined(PS5_NATIVE)
     case Core::Frontend::WindowSystemType::X11:
         extensions.push_back(VK_KHR_XLIB_SURFACE_EXTENSION_NAME);
         break;
@@ -136,6 +143,10 @@ void RemoveUnavailableLayers(const vk::InstanceDispatch& dld, std::vector<const 
 VkResult TryCreateInstance(const Common::DynamicLibrary& library, vk::InstanceDispatch& dld,
                            u32 required_version, vk::Instance& output,
                            Core::Frontend::WindowSystemType window_type, bool enable_validation) {
+#if defined(__PROSPERO__)
+    (void)library;
+    dld.vkGetInstanceProcAddr = &::vkGetInstanceProcAddr;
+#else
     if (!library.IsOpen()) {
         LOG_ERROR(Render_Vulkan, "Vulkan library not available");
         return VK_ERROR_INITIALIZATION_FAILED;
@@ -144,6 +155,7 @@ VkResult TryCreateInstance(const Common::DynamicLibrary& library, vk::InstanceDi
         LOG_ERROR(Render_Vulkan, "vkGetInstanceProcAddr not present in Vulkan");
         return VK_ERROR_INITIALIZATION_FAILED;
     }
+#endif
     if (!vk::Load(dld)) {
         LOG_ERROR(Render_Vulkan, "Failed to load Vulkan function pointers");
         return VK_ERROR_INITIALIZATION_FAILED;

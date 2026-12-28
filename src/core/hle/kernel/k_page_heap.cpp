@@ -4,6 +4,14 @@
 #include "core/core.h"
 #include "core/hle/kernel/k_page_heap.h"
 
+#ifdef __PROSPERO__
+#include "core/device_memory.h"
+namespace Common {
+void GuestMemoryFreed(u64 offset, std::size_t bytes) noexcept;
+void GuestMemoryFreedPart(u64 offset, std::size_t bytes) noexcept;
+}
+#endif
+
 namespace Kernel {
 
 void KPageHeap::Initialize(KPhysicalAddress address, size_t size,
@@ -118,9 +126,24 @@ KPhysicalAddress KPageHeap::AllocateByRandom(s32 index, size_t num_pages, size_t
 }
 
 void KPageHeap::FreeBlock(KPhysicalAddress block, s32 index) {
+#ifdef __PROSPERO__
+    constexpr size_t freed_slot_size = size_t{2} << 20;
+    for (KPhysicalAddress merged = m_blocks[index].PushBlock(block); merged != 0;
+         merged = m_blocks[index].PushBlock(block)) {
+        block = merged;
+        ++index;
+    }
+    const u64 offset = GetInteger(block) - Core::DramMemoryMap::Base;
+    if (const size_t size = m_blocks[index].GetSize(); size >= freed_slot_size) {
+        ::Common::GuestMemoryFreed(offset, size);
+    } else {
+        ::Common::GuestMemoryFreedPart(offset, size);
+    }
+#else
     do {
         block = m_blocks[index++].PushBlock(block);
     } while (block != 0);
+#endif
 }
 
 void KPageHeap::Free(KPhysicalAddress addr, size_t num_pages) {

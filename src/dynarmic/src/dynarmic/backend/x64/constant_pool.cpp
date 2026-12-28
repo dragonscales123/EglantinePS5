@@ -32,7 +32,11 @@ Xbyak::Address ConstantPool::GetConstant(BlockOfCode& code, const Xbyak::Address
     if (it == constant_info.end()) {
         ASSERT(insertion_point < pool.size());
         ConstantT& target_constant = pool[insertion_point];
+#ifdef EDEN_JIT_ALIAS_LAYOUT
+        *reinterpret_cast<ConstantT*>(code.writableAddress(&target_constant)) = constant;
+#else
         target_constant = constant;
+#endif
         it = constant_info.insert({constant, &target_constant}).first;
         ++insertion_point;
     }

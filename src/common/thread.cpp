@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ported from https://github.com/zortos293/Lichii/pull/1016 and https://github.com/zortos293/Lichii/pull/1733
 
+#if !defined(__PROSPERO__)
+#else
+#include "headless/performance.h"
+#endif
+
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -1045,6 +1050,10 @@ void SetCurrentThreadPriority(ThreadPriority new_priority) {
 }
 
 void SetCurrentThreadName(const char* name) {
+#if !defined(__PROSPERO__)
+#else
+    ::Eden::Performance::RegisterWorker(name);
+#endif
 #ifdef _WIN32
     using SetThreadDescriptionFn = HRESULT(WINAPI*)(HANDLE, PCWSTR);
     if (const auto set_description = reinterpret_cast<SetThreadDescriptionFn>(

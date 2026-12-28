@@ -11,6 +11,14 @@
 
 #include "dynarmic/backend/x64/block_of_code.h"
 
+#ifdef EDEN_JIT_ALIAS_LAYOUT
+#    include <algorithm>
+#    ifdef __PROSPERO__
+#        define EDEN_JIT_ALIAS_NATIVE 1
+#    endif
+#    include "headless/jit-allocator.h"
+#endif
+
 #ifdef _WIN32
 #    define WIN32_LEAN_AND_MEAN
 #    include <windows.h>
@@ -84,6 +92,10 @@ struct ReservingAllocator final : Xbyak::Allocator {
 Xbyak::Allocator* CodeAllocator() {
     static auto* const allocator = new ReservingAllocator;
     return allocator;
+}
+#elif defined(EDEN_JIT_ALIAS_LAYOUT)
+Xbyak::Allocator* CodeAllocator() {
+    return EdenJitAllocator();
 }
 #else
 Xbyak::Allocator* CodeAllocator() {
@@ -193,6 +205,9 @@ bool BlockOfCode::HasHostFeature(HostFeature feature) const noexcept {
 }
 
 void BlockOfCode::PreludeComplete(bool separate_far_code) {
+#ifdef EDEN_JIT_ALIAS_LAYOUT
+    separate_far_code = false;
+#endif
     prelude_complete = true;
     code_begin = getCurr();
     far_begin = maxSize_;
@@ -205,6 +220,11 @@ void BlockOfCode::PreludeComplete(bool separate_far_code) {
 }
 
 void BlockOfCode::EnableWriting() {
+#ifdef EDEN_JIT_ALIAS_LAYOUT
+    if (hasWritableAlias()) {
+        return;
+    }
+#endif
 #ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
 #    ifdef _WIN32
     ProtectMemory(getCode(), committed_size, false);
@@ -218,6 +238,11 @@ void BlockOfCode::EnableWriting() {
 }
 
 void BlockOfCode::DisableWriting() {
+#ifdef EDEN_JIT_ALIAS_LAYOUT
+    if (hasWritableAlias()) {
+        return;
+    }
+#endif
 #ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
 #    ifdef _WIN32
     ProtectMemory(getCode(), committed_size, true);
@@ -308,6 +333,8 @@ bool BlockOfCode::EnsureMemoryCommitted([[maybe_unused]] size_t codesize) {
         return Commit(far_begin, far_committed_size, far_size - far_begin + codesize,
                       maxSize_ - far_begin);
     }
+#elif defined(EDEN_JIT_ALIAS_LAYOUT)
+    commitMemory(std::min<size_t>(maxSize_, size_ + codesize));
 #endif
     return true;
 }
@@ -550,7 +577,11 @@ void* BlockOfCode::AllocateFromCodeSpace(size_t alloc_size) {
 
     void* ret = getCurr<void*>();
     size_ += alloc_size;
+#ifdef EDEN_JIT_ALIAS_LAYOUT
+    memset(writableAddress(ret), 0, alloc_size);
+#else
     memset(ret, 0, alloc_size);
+#endif
     return ret;
 }
 

@@ -277,6 +277,10 @@ bool ArmDynarmic32::MakeJit(Common::PageTable* page_table) {
         config.fastmem_pointer = std::nullopt;
         config.fastmem_exclusive_access = false;
     }
+#ifdef __PROSPERO__
+    config.code_cache_size =
+        static_cast<u32>(m_core_index == 0 ? 256_MiB : m_core_index < 3 ? 64_MiB : 16_MiB);
+#endif
     return Dynarmic::TryCreateJit(config, m_jit);
 }
 

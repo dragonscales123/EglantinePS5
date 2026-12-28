@@ -32,7 +32,11 @@ class PlaceholderCache;
 
 class BISFactory {
 public:
+#if !defined(__PROSPERO__)
     explicit BISFactory(VirtualDir nand_root, VirtualDir load_root, VirtualDir dump_root);
+#else
+    explicit BISFactory(VirtualDir nand_root, VirtualDir load_root, VirtualDir dump_root, VirtualDir firmware_root = {});
+#endif
     ~BISFactory();
 
     VirtualDir GetSystemNANDContentDirectory() const;

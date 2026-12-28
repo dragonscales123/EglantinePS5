@@ -43,6 +43,10 @@
 
 namespace Network {
 
+#ifndef IPPROTO_DCCP
+constexpr int IPPROTO_DCCP = 33;
+#endif
+
 namespace {
 
 enum class CallType {
@@ -189,7 +193,11 @@ constexpr int SD_BOTH = SHUT_RDWR;
 int interrupt_pipe_fd[2] = {-1, -1};
 
 void Initialize() {
+#ifdef __PROSPERO__
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, interrupt_pipe_fd) != 0) {
+#else
     if (pipe(interrupt_pipe_fd) != 0) {
+#endif
         LOG_ERROR(Network, "Failed to create interrupt pipe!");
     }
     int flags = fcntl(interrupt_pipe_fd[0], F_GETFL);
