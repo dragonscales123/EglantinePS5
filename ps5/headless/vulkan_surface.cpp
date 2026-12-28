@@ -7,8 +7,9 @@
 #include <cstdio>
 
 namespace Vulkan {
-vk::SurfaceKHR CreateSurface(const vk::Instance& instance,
-                            const Core::Frontend::EmuWindow::WindowSystemInfo& window_info) {
+namespace {
+vk::SurfaceKHR CreateDisplaySurface(const vk::Instance& instance,
+                                    const Core::Frontend::EmuWindow::WindowSystemInfo& window_info) {
     if (window_info.type != Core::Frontend::WindowSystemType::PS5)
         throw vk::Exception(VK_ERROR_INITIALIZATION_FAILED);
     std::fprintf(stderr, "[EglantinePS5] Vulkan instance ready; creating native surface\n");
@@ -82,5 +83,17 @@ vk::SurfaceKHR CreateSurface(const vk::Instance& instance,
     check(reinterpret_cast<PFN_vkCreateDisplayPlaneSurfaceKHR>(proc("vkCreateDisplayPlaneSurfaceKHR"))(
         *instance, &info, nullptr, &surface));
     return vk::SurfaceKHR(surface, *instance, dispatch);
+}
+} // namespace
+
+VkResult TryCreateSurface(const vk::Instance& instance,
+                          const Core::Frontend::EmuWindow::WindowSystemInfo& window_info,
+                          vk::SurfaceKHR& surface) {
+    try {
+        surface = CreateDisplaySurface(instance, window_info);
+        return VK_SUCCESS;
+    } catch (const vk::Exception& exception) {
+        return exception.GetResult();
+    }
 }
 } // namespace Vulkan

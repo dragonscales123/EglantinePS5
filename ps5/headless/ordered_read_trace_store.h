@@ -5,7 +5,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include "video_core/readback_dependency_diagnostics.h"
+#include "readback_dependency_diagnostics.h"
 
 namespace Eden::OrderedReadTrace {
 using Record = VideoCommon::ReadbackDependencyDiagnostics::Record;

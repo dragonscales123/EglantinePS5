@@ -34,7 +34,6 @@
 #ifdef PS5_NATIVE
 #include <sys/param.h>
 #include "common/fs/file.h"
-#include "core/hle/kernel/svc/svc_memory_stats.h"
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -609,7 +608,6 @@ static void RefreshFreeMemory() {
                      guest_held >> 20, guest_span >> 20);
         ReportHeap("every 20 s");
         ReportFileHandles();
-        ::Kernel::Svc::MemoryStats::Report(stderr);
         if (const auto pools = guest_pool_report.load(std::memory_order_relaxed)) pools();
     }
     // The heap's empty spaces go back to the pool while it is short (every 2 s at most).

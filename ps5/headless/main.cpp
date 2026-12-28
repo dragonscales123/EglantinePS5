@@ -72,7 +72,6 @@ extern "C" void eden_swap_session(int allowed) __attribute__((weak));
 #include "video_core/dma_pusher.h"
 #include "video_core/host1x/host1x.h"
 #include "video_core/host1x/syncpoint_manager.h"
-#include "video_core/nx2_loading_probe.h"
 #include "stall_watchdog.h"
 #include "dev_vulkan.h"
 #include "../src/fastmem.h"

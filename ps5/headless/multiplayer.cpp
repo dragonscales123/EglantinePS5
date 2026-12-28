@@ -141,7 +141,7 @@ struct RoomClient::Impl {
         if (address.empty() || stop.stop_requested()) return;
         Debug("Room handshake started");
         member->Join(connection.nickname, address.c_str(), connection.port, 0,
-                     Network::NoPreferredIP, connection.password, "", stop);
+                     Network::NoPreferredIP, connection.password);
         connection.password.clear();
         const auto deadline = std::chrono::steady_clock::now() + 5s;
         std::unique_lock lock(mutex);

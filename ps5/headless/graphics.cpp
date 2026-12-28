@@ -45,8 +45,7 @@ void PresentVulkanLoading(VideoCore::RendererBase& renderer);
 #endif
 namespace {
 int RoomPingMilliseconds() {
-    const auto member = Network::GetRoomMember().lock();
-    return member ? member->GetPingMilliseconds() : -1;
+    return -1; // the core's room member does not measure it
 }
 // What the loading screen's time carries for reduced motion (loading_scene.glsl): 1000 when the
 // player turned it on in Settings > Accessibility, read once.
