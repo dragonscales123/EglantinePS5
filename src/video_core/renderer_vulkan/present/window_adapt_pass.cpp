@@ -5,6 +5,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "core/frontend/framebuffer_layout.h"
+#ifdef __PROSPERO__
+#include "hud.h"
+#include "vulkan_hud_shaders.h"
+#endif
 #include "video_core/framebuffer_config.h"
 #include "video_core/host_shaders/vulkan_present_vert_spv.h"
 #include "video_core/renderer_vulkan/present/layer.h"
@@ -37,7 +41,7 @@ WindowAdaptPass::~WindowAdaptPass() = default;
 void WindowAdaptPass::Draw(const Device& device, RasterizerVulkan& rasterizer, Scheduler& scheduler, size_t image_index,
                            std::list<Layer>& layers,
                            std::span<const Tegra::FramebufferConfig> configs,
-                           const Layout::FramebufferLayout& layout, Frame* dst) {
+                           const Layout::FramebufferLayout& layout, Frame* dst, [[maybe_unused]] bool draw_hud) {
 
     const VkFramebuffer host_framebuffer{*dst->framebuffer};
     const VkRenderPass renderpass{*render_pass};
@@ -72,6 +76,24 @@ void WindowAdaptPass::Draw(const Device& device, RasterizerVulkan& rasterizer, S
         layer_it++;
     }
 
+#ifdef __PROSPERO__
+    const auto hud = draw_hud ? Eden::GetVulkanHud() : Eden::HudSnapshot{};
+    if (hud.width && !hud_pipeline) {
+        const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(hud)};
+        hud_layout = device.GetLogical().CreatePipelineLayout(VkPipelineLayoutCreateInfo{
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+            .pushConstantRangeCount = 1,
+            .pPushConstantRanges = &range,
+        });
+        auto vertex = BuildShader(device, EDEN_HUD_VERT_SPV);
+        auto fragment = BuildShader(device, EDEN_HUD_FRAG_SPV);
+        hud_pipeline = CreateWrappedCoverageBlendingPipeline(
+            device, render_pass, hud_layout, std::tie(vertex, fragment));
+    }
+    const VkPipeline hud_graphics_pipeline = *hud_pipeline;
+    const VkPipelineLayout hud_pipeline_layout = *hud_layout;
+#endif
+
     scheduler.Record([=](vk::CommandBuffer cmdbuf) {
         const f32 bg_red = Settings::values.bg_red.GetValue() / 255.0f;
         const f32 bg_green = Settings::values.bg_green.GetValue() / 255.0f;
@@ -105,6 +127,31 @@ void WindowAdaptPass::Draw(const Device& device, RasterizerVulkan& rasterizer, S
                                       descriptor_sets[i], {});
             cmdbuf.Draw(4, 1, 0, 0);
         }
+
+#ifdef __PROSPERO__
+        const auto hud_place = Eden::PlaceHud(hud, render_area.width, render_area.height);
+        if (hud.width && (hud.loading || hud_place.shown)) {
+            const VkRect2D scissor = hud.loading ? VkRect2D{{0, 0}, render_area} :
+                VkRect2D{{static_cast<int32_t>(hud_place.box_x), static_cast<int32_t>(hud_place.box_y)},
+                         {hud_place.box_w, hud_place.box_h}};
+            const VkViewport viewport{static_cast<float>(scissor.offset.x), static_cast<float>(scissor.offset.y),
+                static_cast<float>(scissor.extent.width), static_cast<float>(scissor.extent.height), 0, 1};
+            cmdbuf.SetViewport(0, viewport);
+            cmdbuf.SetScissor(0, scissor);
+            cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_GRAPHICS, hud_graphics_pipeline);
+            auto constants = hud;
+            if (hud.loading) {
+                constants.x = render_area.width;
+                constants.y = render_area.height;
+            } else {
+                constants.x = hud_place.text_x;
+                constants.y = hud_place.text_y;
+                constants.width = hud_place.cell_rows;
+            }
+            cmdbuf.PushConstants(hud_pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, constants);
+            cmdbuf.Draw(4, 1, 0, 0);
+        }
+#endif
 
         cmdbuf.EndRenderPass();
     });

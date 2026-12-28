@@ -286,7 +286,7 @@ void RendererVulkan::Composite(std::span<const Tegra::FramebufferConfig> framebu
     scheduler.RequestOutsideRenderPassOperationContext();
     blit_swapchain.DrawToFrame(device, rasterizer, frame, framebuffers, layout,
                                present_manager.SwapchainImageCount(),
-                                swapchain.GetImageViewFormat());
+                               swapchain.GetImageViewFormat(), true);
 
 #ifdef HAS_LSFG
     void(frame_gen.WantedGenerations(present_manager.MaxExtraFrames()));
@@ -331,7 +331,7 @@ void RendererVulkan::PresentLoading() {
     blit_swapchain.DrawToFrame(device, rasterizer, frame, {},
                                render_window.GetFramebufferLayout(),
                                present_manager.SwapchainImageCount(),
-                               swapchain.GetImageViewFormat());
+                               swapchain.GetImageViewFormat(), true);
     scheduler.Flush(*frame->render_ready);
     present_manager.Present(frame);
 }

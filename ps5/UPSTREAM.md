@@ -25,7 +25,6 @@ Settings, saves, logs and caches are in `/data/eglantinenx2`. Keys, firmware and
 - compute shaders handed to RADV as NIR (`EDEN_PS5_NIR`)
 - MihawkGen frame generation; a session set to it runs without frame generation
 - the texture store (BC7) for ASTC textures converted ahead of time
-- the performance overlay and the animated loading screen in the Vulkan renderer
 - room ping and cancelling a room join
 - its memory work inside the GPU caches, and its GPU queue deadlock fixes: the core has changed
   there since, and whether the PS5 still needs them has to be seen on the console

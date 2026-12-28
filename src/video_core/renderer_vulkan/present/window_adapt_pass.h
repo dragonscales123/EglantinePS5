@@ -36,7 +36,7 @@ public:
 
     void Draw(const Device& device, RasterizerVulkan& rasterizer, Scheduler& scheduler, size_t image_index,
               std::list<Layer>& layers, std::span<const Tegra::FramebufferConfig> configs,
-              const Layout::FramebufferLayout& layout, Frame* dst);
+              const Layout::FramebufferLayout& layout, Frame* dst, bool draw_hud = false);
 
     [[nodiscard]] std::shared_ptr<void> RecordTexture(vk::CommandBuffer cmd, const Frame& dst, VkImageView source,
                        const Common::Rectangle<f32>& crop,
@@ -63,6 +63,8 @@ private:
     vk::Pipeline opaque_pipeline;
     vk::Pipeline premultiplied_pipeline;
     vk::Pipeline coverage_pipeline;
+    vk::PipelineLayout hud_layout;
+    vk::Pipeline hud_pipeline;
 };
 
 }
