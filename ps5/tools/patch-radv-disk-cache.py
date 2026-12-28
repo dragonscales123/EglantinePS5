@@ -32,12 +32,19 @@ new = '''   /* EglantinePS5: elevation can change only the effective ids. The ap
 #if defined(__PROSPERO__)
    const char *eden_cache_dir = getenv("MESA_SHADER_CACHE_DIR");
    eden_console_cache = eden_cache_dir &&
-      strcmp(eden_cache_dir, "/data/eglantineps5/cache/radv") == 0;
+      strcmp(eden_cache_dir, "/data/eglantinenx2/cache/radv") == 0;
 #endif
    if (!__normal_user() && !eden_console_cache)
       return false;
 '''
 text = path.read_text()
+# A source tree patched for the released app's folder is moved to this app's.
+text = text.replace('/data/eglantineps5/cache/radv', '/data/eglantinenx2/cache/radv')
+if path.read_text() != text:
+    path.write_text(text)
+    receipt = root.parent / 'mihawk-vulkan-review/.deps/native/radv-release/PROVENANCE.txt'
+    if receipt.exists():
+        receipt.replace(receipt.with_suffix('.base.txt'))
 if new not in text:
     if text.count(old) != 1:
         raise SystemExit('Pinned disk_cache_enabled identity guard changed')

@@ -47,7 +47,7 @@ int main() {
     normal = true; assert(disk_cache_enabled());
     normal = false; assert(!disk_cache_enabled());
     setenv("MESA_SHADER_CACHE_DIR", "/tmp/other", 1); assert(!disk_cache_enabled());
-    setenv("MESA_SHADER_CACHE_DIR", "/data/eglantineps5/cache/radv", 1);
+    setenv("MESA_SHADER_CACHE_DIR", "/data/eglantinenx2/cache/radv", 1);
 #ifdef __PROSPERO__
     assert(disk_cache_enabled());
 #else

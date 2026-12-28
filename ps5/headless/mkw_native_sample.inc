@@ -118,7 +118,7 @@ void Register(const char* name) {
         struct Arm { unsigned long long sequence{}; unsigned target{6}, count{12000}; };
         const auto read_arm = [] {
             Arm arm;
-            if (auto* file = std::fopen("/data/eglantineps5/logs/mkw-profile-arm.txt", "r")) {
+            if (auto* file = std::fopen("/data/eglantinenx2/logs/mkw-profile-arm.txt", "r")) {
                 (void)std::fscanf(file, "%llu %u %u", &arm.sequence, &arm.target, &arm.count);
                 std::fclose(file);
             }
@@ -147,7 +147,7 @@ void Register(const char* name) {
             const unsigned long long header[]{0x4d4b5753414d5031ULL,
                 static_cast<unsigned long long>(getpid()), arm.target, count, sizeof(Sample)};
             char path[160];
-            std::snprintf(path, sizeof(path), "/data/eglantineps5/logs/mkw-sample-%u-%u.bin",
+            std::snprintf(path, sizeof(path), "/data/eglantinenx2/logs/mkw-sample-%u-%u.bin",
                           unsigned(getpid()), arm.target);
             if (auto* file = std::fopen(path, "wb")) {
                 std::fwrite(header, sizeof(header), 1, file);

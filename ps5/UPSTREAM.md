@@ -29,7 +29,6 @@ Settings, saves, logs and caches are in `/data/eglantinenx2`. Keys, firmware and
 - room ping and cancelling a room join
 - its memory work inside the GPU caches, and its GPU queue deadlock fixes: the core has changed
   there since, and whether the PS5 still needs them has to be seen on the console
-- the driver's own shader cache: the RADV patch names the released app's cache folder
 
 ## Building
 
