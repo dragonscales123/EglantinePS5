@@ -14,7 +14,7 @@ import time
 
 
 BASE_WINDOW = "GAMESCOPECTRL_BASELAYER_WINDOW"
-TEST_APP_ID = 98515001
+TEST_APP_ID = 99232001
 
 
 def xprop(display, *arguments):

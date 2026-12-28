@@ -60,7 +60,7 @@ try:
         "32c",
         "-set",
         "STEAM_GAME",
-        "98515001",
+        "99232001",
     )
     setroot(atom, str(win))
     time.sleep(1)

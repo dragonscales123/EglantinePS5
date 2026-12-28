@@ -50,7 +50,7 @@ def load_segments(data):
 class Console:
     def __init__(self, args):
         self.args = args
-        self.app = '/data/homebrew/PPSA98515'
+        self.app = '/data/homebrew/PPSA99232'
         self.data = '/data/eglantineps5'
         self.token = 'nir-check-' + str(time.time_ns())
         self.out = args.out.resolve()
@@ -148,8 +148,8 @@ class Console:
 
     def stop(self):
         state = self.control('status')
-        if 'title=PPSA98515' in state:
-            self.log(self.control('kill PPSA98515'))
+        if 'title=PPSA99232' in state:
+            self.log(self.control('kill PPSA99232'))
             time.sleep(3)
         elif 'idle' not in state:
             raise RuntimeError('Another application is active: ' + state)

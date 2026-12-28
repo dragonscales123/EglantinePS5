@@ -7,7 +7,7 @@ usage (under tools/console-lease.py run --wait --):
   MKW_CANDIDATE=<build/NAME> python3 tools/mkw-title/run.py EXPDIR "VARIANT;VARIANT..."
 VARIANT = label[:key=value,...] where keys are the port's performance switches, plus
   measure=<seconds> (default 60) and env=NAME=VALUE|NAME=VALUE (written to env.txt).
-Needs: build/<candidate>/PPSA98515 (tools/package-headless-native.sh), EXPDIR/<candidate>-matched.elf
+Needs: build/<candidate>/PPSA99232 (tools/package-headless-native.sh), EXPDIR/<candidate>-matched.elf
 (the build's llvm-pie.elf), EXPDIR/launch.elf (launch.c built against the payload SDK), the
 ps5-perf host tool (MKW_PS5PERF) and the console test skill's console.py for captures (MKW_CAPTURE).
 """
@@ -18,14 +18,14 @@ from ftp_tools import get, connect, control, installer  # the session's FTP/cont
 
 HOST = os.environ.get('PS5_HOST', '192.168.0.190')
 MKW = '0400C3F00006E000'
-REMOTE = '/data/homebrew/PPSA98515/'
+REMOTE = '/data/homebrew/PPSA99232/'
 CONFIG = '/data/eglantineps5/config/eglantineps5.json'
 PERF = os.environ.get('MKW_PS5PERF', '/var/home/bazzite/Projects/ps5-perf/host/ps5perf.py')
 CAPTURE = os.environ.get('MKW_CAPTURE', os.path.expanduser('~/.codex/skills/eglantine-ps5-console-test/scripts/console.py'))
 root = Path(__file__).resolve().parents[2]
 exp = Path(sys.argv[1]).resolve()
 candidate = os.environ.get('MKW_CANDIDATE', 'cand1')
-app = root / 'build' / candidate / 'PPSA98515'
+app = root / 'build' / candidate / 'PPSA99232'
 matched_elf = exp / (candidate + '-matched.elf')
 if not matched_elf.exists(): matched_elf = root / 'build/headless-native/llvm-pie.elf'
 launch_elf = exp / 'launch.elf'
@@ -107,7 +107,7 @@ def run_variant(label, perf, extra, original_config):
     if 'env' in extra:
         put(REMOTE + 'env.txt', (extra['env'].replace('|', '\n') + '\n').encode())
         (vdir / 'env.txt').write_text(extra['env'].replace('|', '\n') + '\n')
-    control('kill PPSA98515')
+    control('kill PPSA99232')
     time.sleep(2)
     boot = Boot()
     with socket.create_connection((HOST, 9021), 5) as loader: loader.sendall(launch_elf.read_bytes())
@@ -139,7 +139,7 @@ def run_variant(label, perf, extra, original_config):
             if 'EDEN_LAUNCHER' in err and 'launch: Vulkan' not in err:
                 log('launcher opened (crash notice consumed): relaunching')
                 run_variant.relaunched = True
-                control('kill PPSA98515'); time.sleep(4)
+                control('kill PPSA99232'); time.sleep(4)
                 boot = Boot()
                 with socket.create_connection((HOST, 9021), 5) as loader: loader.sendall(launch_elf.read_bytes())
                 pid = boot.wait(); log('fresh pid', pid)
@@ -199,7 +199,7 @@ def run_variant(label, perf, extra, original_config):
     summary['present_stats'] = [l for l in keys if 'last 600 presents' in l][-5:]
     (vdir / 'summary.json').write_text(json.dumps(summary, indent=2))
     log('RESULT', label, 'fps', summary['fps'], 'frames', summary['frames'], 'worst_ms', summary['worst_ms'], 'alive', alive)
-    control('kill PPSA98515')
+    control('kill PPSA99232')
     return summary
 
 
@@ -216,7 +216,7 @@ def main():
     changed = {}
     results = []
     try:
-        control('kill PPSA98515')
+        control('kill PPSA99232')
         for local in sorted(p for p in app.rglob('*') if p.is_file()):
             name = str(local.relative_to(app)); data = local.read_bytes()
             if name.startswith('ui/') or name in ('core-homebrew.nro',): continue
@@ -251,11 +251,11 @@ def main():
                         (vdir / (crash + '.txt')).write_bytes(get('/data/eglantineps5/logs/' + crash + '.txt'))
                 except Exception as e: log('crash collection', repr(e))
                 results.append(dict(label=label, perf=perf, failed=repr(error)))
-                try: control('kill PPSA98515')
+                try: control('kill PPSA99232')
                 except Exception: pass
             (run / 'results.json').write_text(json.dumps(results, indent=2))
     finally:
-        try: control('kill PPSA98515')
+        try: control('kill PPSA99232')
         except Exception as e: log('kill at restore', repr(e))
         put(CONFIG, original_config)
         assert get(CONFIG) == original_config

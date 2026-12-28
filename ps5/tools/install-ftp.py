@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies a built PPSA98515 folder to a console over FTP (make install).
+"""Copies a built PPSA99232 folder to a console over FTP (make install).
 
   tools/install-ftp.py HOST APP_DIR [--port 2121]
 
@@ -9,7 +9,7 @@ changed is sent: build/deploy-manifest.json keeps the hash and the size of each 
 to this console, and a file is left alone when its hash is the same and the console still has a
 file of that name and size. param.json is always sent, and last (eboot.bin just before it).
 
-EglantinePS5 may be open on the console: every file goes to /data/homebrew/PPSA98515 under a
+EglantinePS5 may be open on the console: every file goes to /data/homebrew/PPSA99232 under a
 hidden temporary name, the old file is removed and the new one renamed into place.
 """
 import argparse
@@ -19,8 +19,8 @@ import json
 import pathlib
 import sys
 
-REMOTE = '/data/homebrew/PPSA98515'
-KEY = 'PPSA98515'
+REMOTE = '/data/homebrew/PPSA99232'
+KEY = 'PPSA99232'
 MANIFEST = pathlib.Path(__file__).resolve().parents[1] / 'build/deploy-manifest.json'
 
 

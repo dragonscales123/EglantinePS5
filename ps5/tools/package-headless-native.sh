@@ -9,11 +9,11 @@ scratch=$(cat "$root/.local/headless-cache")
 template="$root/../ps5-native-app-boilerplate"
 builder="$root/build/host/ps5-native-tool"
 out="$root/build/headless-native"
-app="${EDEN_PACKAGE_DIR:-$root/dist/headless/PPSA98515}"
+app="${EDEN_PACKAGE_DIR:-$root/dist/headless/PPSA99232}"
 # A separate clean staging directory lets driver candidates omit private game
 # assets without deleting or copying the existing development installation.
 if [[ -n ${EDEN_PACKAGE_DIR:-} ]]; then
-    [[ $(realpath -m "$app") == "$(realpath -m "$root/build")"/*/PPSA98515 ]] || exit 2
+    [[ $(realpath -m "$app") == "$(realpath -m "$root/build")"/*/PPSA99232 ]] || exit 2
     [[ ${1:-} != --game ]] || exit 2
 fi
 test -x "$builder"
@@ -76,9 +76,9 @@ if game:
     assert (app / 'game-assets.json').is_file()
     assert (app / 'assets/keys/prod.keys').is_file()
 value = json.loads((app / 'sce_sys/param.json').read_text())
-assert (value['titleId'], value['conceptId']) == ('PPSA98515', '98515')
-assert value['contentId'] == 'UP9000-PPSA98515_00-EGLANTINEPS50001'
-assert value['localizedParameters']['en-US']['titleName'] == 'EglantinePS5'
+assert (value['titleId'], value['conceptId']) == ('PPSA99232', '99232')
+assert value['contentId'] == 'UP9000-PPSA99232_00-EGLANTINENX20001'
+assert value['localizedParameters']['en-US']['titleName'] == 'Eglantine NX2'
 assert value['pubtools']['loudnessSnd0'] == '-28.00'
 # The app version has one home, sce_sys/param.json: the program was built with the same value.
 assert re.fullmatch(r'\d{2}\.\d{3}\.\d{3}', value['contentVersion']), value['contentVersion']

@@ -5,7 +5,7 @@ port 3232. ps5debug-NG serves the same stream on 3232 when klogsrv is not loaded
 
   python3 tools/klog.py                                   # follow the log, timestamped
   python3 tools/klog.py --out klog.txt --seconds 300      # save it as well
-  python3 tools/klog.py --grep 'PAGE_FAULT|DMEM|BAPM|PPSA98515' --out klog.txt
+  python3 tools/klog.py --grep 'PAGE_FAULT|DMEM|BAPM|PPSA99232' --out klog.txt
 
 Every line gets the host time and the seconds since the start ("12:01:02 +35.2 ..."), so it can
 be matched to a runner's log. The syslog priority prefix ("<118>") is dropped unless --raw.

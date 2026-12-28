@@ -308,7 +308,7 @@ static int start_title(const char *title, const char **name, uint32_t *code, cha
         param.user_id = attempt->user_id;
         param.check_flag = attempt->check_flag;
         const char *rom_args[] = {"--rom=" EDEN_PROBE_ROM, NULL};
-        *code = (uint32_t)attempt->call(title, strcmp(title, "PPSA98515") == 0 ? rom_args : NULL, &param);
+        *code = (uint32_t)attempt->call(title, strcmp(title, "PPSA99232") == 0 ? rom_args : NULL, &param);
         log_line("ps5vkctl: launch %s as %s user %d -> 0x%08x", title, attempt->name,
                  attempt->user_id, *code);
         char entry[96] = {0};
@@ -499,7 +499,7 @@ int main(void) {
  char running[32]={0};
  if(running_app(running,sizeof(running))!=PS5VKCTL_NO_APP) {log_line("MKW driver launch refused: active application %s",running);return 2;}
  const char *name=NULL;uint32_t code=0;char detail[512]={0};
- int result=start_title("PPSA98515",&name,&code,detail,sizeof(detail));
+ int result=start_title("PPSA99232",&name,&code,detail,sizeof(detail));
  log_line("MKW driver one-shot launch result=%d code=0x%08x %s",result,code,detail);
  return result==0?0:1;
 }

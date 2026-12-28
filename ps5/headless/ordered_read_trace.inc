@@ -29,9 +29,9 @@ struct SemaphoreReasons {
     std::array<std::atomic<std::uint64_t>, 7> counts{};
 };
 static std::array<SemaphoreReasons, 32> semaphore_reasons{};
-static constexpr const char* arm_path = "/data/homebrew/PPSA98515/mkw-wait-arm.txt";
+static constexpr const char* arm_path = "/data/homebrew/PPSA99232/mkw-wait-arm.txt";
 
-static void Export(Capture& c, const char* folder = "/data/eglantineps5/logs") {
+static void Export(Capture& c, const char* folder = "/data/eglantinenx2/logs") {
     char prefix[192], path[224];
     std::snprintf(prefix, sizeof(prefix), "%s/mkw-waits-%d-%" PRIu64,
                   folder, getpid(), c.nonce);
@@ -111,7 +111,7 @@ static void Export(Capture& c, const char* folder = "/data/eglantineps5/logs") {
 
 void Frame(std::uint64_t frame, std::uint64_t ns) {
     if (frame % 10 == 0) {
-        const char* handoff_path = "/data/homebrew/PPSA98515/mkw-handoff-mode.txt";
+        const char* handoff_path = "/data/homebrew/PPSA99232/mkw-handoff-mode.txt";
         if (FILE* mode = std::fopen(handoff_path, "r")) {
             unsigned value{};
             if (std::fscanf(mode, "%u", &value) == 1 && value <= 1) {
@@ -123,7 +123,7 @@ void Frame(std::uint64_t frame, std::uint64_t ns) {
             std::remove(handoff_path);
         }
 
-        const char* direct_path = "/data/homebrew/PPSA98515/mkw-mapped-mode.txt";
+        const char* direct_path = "/data/homebrew/PPSA99232/mkw-mapped-mode.txt";
         if (FILE* mode = std::fopen(direct_path, "r")) {
             unsigned value{};
             if (std::fscanf(mode, "%u", &value) == 1 && value <= 2) mapped_mode.store(value);
@@ -154,7 +154,7 @@ void Frame(std::uint64_t frame, std::uint64_t ns) {
                 static_cast<unsigned long long>(frame), unsigned(mapping_enabled.load()),
                 static_cast<unsigned long long>(mapping_operations[1].load()),
                 static_cast<unsigned long long>(mapping_operations[0].load()));
-        const char* mapping_path = "/data/homebrew/PPSA98515/mkw-map-mode.txt";
+        const char* mapping_path = "/data/homebrew/PPSA99232/mkw-map-mode.txt";
         if (FILE* mode = std::fopen(mapping_path, "r")) {
             unsigned enabled{};
             if (std::fscanf(mode, "%u", &enabled) == 1 && enabled <= 1) {
@@ -167,7 +167,7 @@ void Frame(std::uint64_t frame, std::uint64_t ns) {
             std::fclose(mode);
             std::remove(mapping_path);
         }
-        const char* mode_path = "/data/homebrew/PPSA98515/mkw-sem-mode.txt";
+        const char* mode_path = "/data/homebrew/PPSA99232/mkw-sem-mode.txt";
         if (FILE* mode = std::fopen(mode_path, "r")) {
             unsigned enabled{};
             if (std::fscanf(mode, "%u", &enabled) == 1 && enabled <= 1) {

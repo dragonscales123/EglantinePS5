@@ -212,7 +212,7 @@ class Bench(nir.Console):
                     self.log(f'{label}: crash report {sorted(set(index) - crashes_before)} at {crashed}s')
                     break
                 heap = (self.current / 'heap.log').read_text(errors='replace') if (self.current / 'heap.log').exists() else ''
-                if not self.control('status').count('PPSA98515'):
+                if not self.control('status').count('PPSA99232'):
                     crashed = round(elapsed)
                     self.log(f'{label}: application exited at {crashed}s')
                     break
