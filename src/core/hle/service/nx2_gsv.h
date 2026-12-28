@@ -3551,6 +3551,26 @@ private:
         size_t decoded_waiting{};
         size_t samples{};
         size_t dropped_before{};
+        size_t bytes{};
+        size_t largest{};
+
+        void Packet(const std::vector<u8>& data, u64 pts) {
+            bytes += data.size();
+            largest = std::max(largest, data.size());
+            static std::FILE* const file = [] {
+                const char* const path = std::getenv("EDEN_PS5_VDEC_PACKETS");
+                return path != nullptr ? std::fopen(path, "wb") : nullptr;
+            }();
+            static size_t written{};
+            if (file == nullptr || written > size_t{400} << 20) {
+                return;
+            }
+            const u64 header[2]{data.size(), pts};
+            std::fwrite(header, sizeof(header), 1, file);
+            std::fwrite(data.data(), 1, data.size(), file);
+            std::fflush(file);
+            written += sizeof(header) + data.size();
+        }
 
         void Add(Step step, Clock::time_point start) {
             const s64 us = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
@@ -3567,12 +3587,12 @@ private:
             LOG_INFO(Service,
                      "vdec steps: {} frames in {} ms, {} dropped; us per frame (longest): no input {} ({}), "
                      "no image {} ({}), release {} ({}), write {} ({}), syncpoint {} ({}), decode {} ({}); "
-                     "queued x100: inputs {}, decoded {}",
+                     "queued x100: inputs {}, decoded {}; packets {} KiB, largest {} KiB",
                      frames, span / 1000, dropped - dropped_before, each(NoInput), longest[NoInput],
                      each(NoImage), longest[NoImage], each(Release), longest[Release], each(Write),
                      longest[Write], each(Syncpoint), longest[Syncpoint], each(Decode), longest[Decode],
                      inputs_waiting * 100 / std::max<size_t>(samples, 1),
-                     decoded_waiting * 100 / std::max<size_t>(samples, 1));
+                     decoded_waiting * 100 / std::max<size_t>(samples, 1), bytes >> 10, largest >> 10);
             *this = StepTimes{};
             dropped_before = dropped;
         }
@@ -4230,6 +4250,7 @@ private:
             }
             pictures.clear();
 #ifdef __PROSPERO__
+            times.Packet(input.data, input.pts);
             const auto decode_from = StepTimes::Clock::now();
 #endif
             decoder->Decode(input.data, input.pts, pictures);
