@@ -21,6 +21,7 @@
 #include <dav1d/dav1d.h>
 
 extern "C" unsigned dav1d_get_cpu_flags_x86(void);
+extern "C" void dav1d_set_cpu_flags_mask(unsigned mask);
 extern "C" void __real_pthread_set_name_np(pthread_t, const char*);
 
 namespace {
@@ -89,7 +90,7 @@ void Run(const char* name, const std::vector<Packet>& packets, int threads, int 
             if (rc < 0 && rc != DAV1D_ERR(EAGAIN)) { dav1d_data_unref(&data); break; }
             receive();
         }
-        if (std::chrono::steady_clock::now() - start > std::chrono::seconds(12)) break;
+        if (std::chrono::steady_clock::now() - start > std::chrono::seconds(8)) break;
     }
     receive();
     const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
