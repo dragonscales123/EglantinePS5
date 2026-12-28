@@ -84,6 +84,10 @@ public:
 
     void InitializePlatformSpecific();
 
+#ifdef __PROSPERO__
+    void PresentLoading();
+#endif
+
 private:
     void InterpolateFrames(Frame* prev_frame, Frame* curr_frame);
     Frame* previous_frame = nullptr;
