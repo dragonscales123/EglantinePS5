@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The core's sources (Eglantine/) as one build configuration compiles them.
+"""The core's sources (the repository root) as one build configuration compiles them.
 
 Where the PS5 build, the host's test build and the development switches need different code, the
 source has a chain of conditionals whose lines end in a fixed comment:
@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-EGLANTINE = ROOT / 'Eglantine'
+EGLANTINE = ROOT.parent
 LABELS = ('// not PS5', '// PS5 development build', '// PS5 Mario Kart diagnostics',
           '// PS5 without inline exclusive accesses', '// PS5 without the A32 fastmem window')
 PS5_ONLY = '#if defined(__PROSPERO__) // PS5'  # a PS5-only block, closed by END
@@ -79,5 +79,5 @@ def resolve(text, active):
 
 
 def source(relative, active=None):
-    """Eglantine/<relative> as the configuration `active` (default: defines()) compiles it."""
+    """<relative> as the configuration `active` (default: defines()) compiles it."""
     return resolve((EGLANTINE / relative).read_text(), defines() if active is None else active)

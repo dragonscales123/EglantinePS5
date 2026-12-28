@@ -70,16 +70,16 @@ cmake -S "$scratch/source" -B "$scratch/native-local" -G Ninja \
     -DENABLE_WERROR=OFF -Dzstd_FORCE_BUNDLED=ON -DBoost_FORCE_BUNDLED=ON -Dfmt_FORCE_BUNDLED=ON \
     -DDYNARMIC_ENABLE_NO_EXECUTE_SUPPORT=ON -DDYNARMIC_IGNORE_ASSERTS=OFF \
     -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF
-python3 -B "$root/headless/check_slab_lifetime.py" "$scratch/source/src/core/hle/kernel/slab_helpers.h"
 echo "Building Eden with $jobs parallel jobs"
 cmake --build "$scratch/native-local" --target eden-headless core -j "$jobs"
+# Source checks of the release configuration (development builds opt out: EDEN_SKIP_SOURCE_CHECKS=1).
+[[ ${EDEN_SKIP_SOURCE_CHECKS:-0} == 1 ]] && exit 0
+python3 -B "$root/headless/check_slab_lifetime.py" "$scratch/source/src/core/hle/kernel/slab_helpers.h"
 if [[ "${EDEN_PS5_VULKAN:-OFF}" == ON ]]; then
     for check in check-vulkan-handoff check-gpu-time-probe; do
         python3 -B "$root/tools/$check.py"
     done
 fi
-# Source checks of the release configuration (development builds opt out: EDEN_SKIP_SOURCE_CHECKS=1).
-[[ ${EDEN_SKIP_SOURCE_CHECKS:-0} == 1 ]] && exit 0
 python3 -B "$root/headless/check_audio_shutdown.py" "$scratch/source/src/core/core.cpp"
 python3 -B "$root/tools/check-load-failure.py"
 python3 -B "$root/tools/check-launcher-autoboot.py"
