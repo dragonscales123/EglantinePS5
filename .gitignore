@@ -95,3 +95,6 @@ externals/generated
 # Python bytecode caches
 __pycache__/
 *.py[cod]
+
+/ps5-native-app-boilerplate/
+/mihawk-*-review/
