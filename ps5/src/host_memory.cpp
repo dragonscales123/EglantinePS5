@@ -866,11 +866,9 @@ public:
     }
 };
 
-#ifdef EDEN_HOST_MEMORY_BACKING_MODE
-HostMemory::HostMemory(size_t size, size_t virtual_size_, BackingMode)
-#else
+class HostMemory::PinState {};
+
 HostMemory::HostMemory(size_t size, size_t virtual_size_)
-#endif
     : backing_size(size),
       impl(std::make_unique<Impl>(size, virtual_size_ && Eden::Fastmem::Requested())),
       backing_base(impl->base) {
@@ -911,17 +909,23 @@ void HostMemory::ClearBackingRegion(size_t offset, size_t length, u32 fill) {
     // A fill with zeroes leaves a slot that shows the zero block alone (memory_pages.cpp).
     if (length) ClearGuestMemory(backing_base + offset, offset, length, static_cast<int>(fill));
 }
-#if defined(EDEN_HOST_MEMORY_BACKING_MODE) || defined(EDEN_HOST_MEMORY_ZERO_TRACKING)
 // PS5 clears unconditionally through its demand-backed guest-memory service.
 // Upstream's skip-zero tracking is therefore unnecessary here.
 void HostMemory::MarkUsed(size_t, size_t) {}
 void HostMemory::MarkDirty(size_t, size_t) {}
 void HostMemory::ForgetContents() {}
-#endif
-#ifdef EDEN_HOST_MEMORY_COLD_HINT
 // Direct-memory backing cannot be paged out; retain its contents until the guest clears it.
-void HostMemory::HintCold(size_t, size_t, std::optional<size_t>) const {}
-#endif
+ColdHintAction HostMemory::HintCold(size_t, size_t, std::optional<size_t>) const {
+    return ColdHintAction::None;
+}
+bool HostMemory::IsBackingHole(size_t, size_t) const { return false; }
+Settings::ColdHintMode ColdHintModeInEffect() { return Settings::ColdHintMode::Off; }
+void OverrideColdHintMode(Settings::ColdHintMode) {}
+bool MemoryIsLow() { return false; }
+// The guest-memory service takes pages back when the guest frees them, so no range can be promised
+// to stay: callers fall back to copies.
+bool HostMemory::PinHostRange(const void*, size_t) { return false; }
+void HostMemory::UnpinHostRange(const void*, size_t) {}
 // Eden asks for these while a page table uses VirtualBasePointer() as its fastmem arena. Without a window (the
 // window is off on the console) there is no arena to change: the page table, which Eden has already updated, is what
 // serves the guest's memory, so the request has nothing left to do. It used to be an error; a Switch 2 program made
