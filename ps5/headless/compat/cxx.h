@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// std::atomic_ref for the Payload SDK's C++ library, which does not have it: the operations the
-// core uses, on the compiler's own atomics. Included ahead of every C++ source (inject.cmake).
+// What the core expects and the Payload SDK does not give. Included ahead of every C++ source
+// (inject.cmake).
+// - PAGE_SIZE and its like are macros in the SDK's headers and constants in the core.
+// - std::atomic_ref is missing from the C++ library: here are the operations the core uses, on the
+//   compiler's own atomics.
 #pragma once
 #ifdef __cplusplus
+#include <sys/param.h>
+#undef PAGE_SHIFT
+#undef PAGE_SIZE
+#undef PAGE_MASK
 #include <atomic>
 #include <version>
 #ifndef __cpp_lib_atomic_ref

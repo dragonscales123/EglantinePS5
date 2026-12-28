@@ -206,7 +206,7 @@ inline void Report(const Record& record, const VideoCore::RasterizerDownloadArea
              "runtime_gpu_accuracy={} dma_accuracy={} cpu_accuracy={}",
              record.core, record.address, record.size, record.fence, record.published_sequence,
              record.split, record.requested_generation, record.backend_generation,
-             record.checked_generation, record.checked_sequence, result.completed_generation,
+             record.checked_generation, record.checked_sequence, 0,
              record.return_generation, result.start_address, result.end_address,
              record.preemptive_flag, record.before_lock, record.enqueued, record.front_popped,
              record.backend_start, record.area_end, record.flush_end, record.cpu_return,

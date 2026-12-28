@@ -1193,13 +1193,17 @@ int main(int argc, char** argv) {
                 (void)(frame_gen_file >> override_multiplier);
                 if (override_rate > 0) target = override_rate;
                 if (override_multiplier >= 2) multiplier = override_multiplier;
-                const bool active = (override_rate >= 0 || override_multiplier >= 0 || video.frame_gen) &&
+                // MihawkGen's network is not in the current core: a session set to it runs without
+                // frame generation.
+                const bool available = video.frame_gen_type != Eden::kFrameGenTypeMihawk;
+                const bool active = available &&
+                                    (override_rate >= 0 || override_multiplier >= 0 || video.frame_gen) &&
                                     video.backend == Eden::GraphicsBackend::Vulkan;
                 Settings::values.frame_gen.SetValue(active);
                 // AMD FSR 3 (Eglantine's own, nothing needed from the user), Lossless Scaling's or
                 // MihawkGen's network (kFrameGenTypeKeys order).
                 static constexpr Settings::FrameGenType kTypes[] = {
-                    Settings::FrameGenType::Fsr3, Settings::FrameGenType::Lsfg, Settings::FrameGenType::Mihawk};
+                    Settings::FrameGenType::Fsr3, Settings::FrameGenType::Lsfg, Settings::FrameGenType::Fsr3};
                 static_assert(std::size(kTypes) == std::size(Eden::kFrameGenTypeKeys));
                 Settings::values.frame_gen_type.SetValue(
                     kTypes[std::clamp(video.frame_gen_type, 0, int(std::size(kTypes)) - 1)]);

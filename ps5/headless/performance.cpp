@@ -553,7 +553,6 @@ static void ReportFileHandles() {
     std::fprintf(stderr, "EDEN_FD open=%d regular=%d sockets=%d pipes=%d other=%d highest=%d limit=%lld\n",
                  regular + sockets + pipes + other, regular, sockets, pipes, other, highest,
                  static_cast<long long>(limit.rlim_cur));
-    ::Common::FS::ReportOpenFiles(stderr);
     eden_fd_paths_report(stderr);
 }
 
