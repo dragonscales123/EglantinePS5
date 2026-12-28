@@ -15,6 +15,13 @@
 
 #include "common/x64/xbyak.h"
 
+#ifdef __PROSPERO__
+#ifndef EDEN_JIT_ALIAS_NATIVE
+#define EDEN_JIT_ALIAS_NATIVE 1
+#endif
+#include "headless/jit-allocator.h"
+#endif
+
 #include "video_core/macro_turing.h"
 
 namespace Tegra {
@@ -201,7 +208,11 @@ private:
 
     struct Program : Xbyak::CodeGenerator {
         explicit Program(std::span<const Word> code, bool batch_emits_)
+#ifdef __PROSPERO__
+            : Xbyak::CodeGenerator(1 << 20, Xbyak::AutoGrow, EdenJitAllocator()), batch_emits{batch_emits_} {
+#else
             : Xbyak::CodeGenerator(1 << 20, Xbyak::AutoGrow), batch_emits{batch_emits_} {
+#endif
             Generate(code);
             ready();
             entry = getCode<Word (*)(State*)>();

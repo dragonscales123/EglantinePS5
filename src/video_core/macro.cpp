@@ -1592,7 +1592,7 @@ void MacroEngine::Execute(Core::System& system, Engines::Maxwell3D& maxwell3d, u
 }
 
 AnyCachedMacro MacroEngine::Compile(Core::System& system, Engines::Maxwell3D& maxwell3d, std::span<const u32> code) {
-#ifdef ARCHITECTURE_x86_64
+#if defined(ARCHITECTURE_x86_64) && !defined(__PROSPERO__)
     if (!is_interpreted)
         return std::make_unique<MacroJITx64Impl>(system, code);
 #endif

@@ -25,6 +25,7 @@
 #include <cstring>
 #include <sys/stat.h>
 extern "C" size_t eden_heap_last_failure(unsigned*, size_t*);
+extern "C" int sceKernelAvailableFlexibleMemorySize(std::size_t*);
 // libavutil (its header is not on this file's include path).
 extern "C" int av_cpu_count(void);
 extern "C" void av_cpu_force_count(int count);
@@ -814,8 +815,10 @@ int main(int argc, char** argv) {
 #ifdef PS5_NATIVE
             const auto mono_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
-            std::printf("EDEN_STAGE backend=%s phase=%s mono_ns=%lld\n",
-                        Eden::BackendName(backend), name, static_cast<long long>(mono_ns));
+            std::size_t flexible = 0;
+            (void)sceKernelAvailableFlexibleMemorySize(&flexible);
+            std::printf("EDEN_STAGE backend=%s phase=%s mono_ns=%lld flexible_free=%zuMiB\n",
+                        Eden::BackendName(backend), name, static_cast<long long>(mono_ns), flexible >> 20);
             ps5_opengl_heap_snapshot(name, 0);
             std::fflush(stdout);
 #else

@@ -13,7 +13,9 @@
 namespace Eden {
 // Keep the full guest-callback stack size. Anonymous CPU mappings use the console's
 // flexible pool, leaving direct memory for guest RAM and GPU resources. Guard pages
-// surround the usable stack. Exhaustion falls back to the existing heap domain.
+// surround the usable stack. Exhaustion falls back to the existing heap domain, and so does
+// every stack over FlexibleMost: a game with 130 of them took 270 of the pool's 448 MiB, and the
+// second game of a session found none left (GPU worker: "can't alloc").
 class FiberStack {
 public:
     FiberStack() = default;
@@ -32,7 +34,8 @@ public:
     void Allocate(std::size_t size) {
         if (!size || size % GuardBytes || bytes) std::abort();
         bytes = size;
-        void* reserved = mmap(nullptr, bytes + 2 * GuardBytes, PROT_NONE,
+        const bool room = flexible_bytes.load(std::memory_order_relaxed) + bytes <= FlexibleMost;
+        void* reserved = !room ? MAP_FAILED : mmap(nullptr, bytes + 2 * GuardBytes, PROT_NONE,
                               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (reserved != MAP_FAILED) {
             auto* usable = static_cast<unsigned char*>(reserved) + GuardBytes;
@@ -61,6 +64,7 @@ public:
     std::size_t size() const noexcept { return bytes; }
     inline static std::atomic<unsigned long long> flexible_bytes{}, fallback_bytes{}, allocations{};
     static constexpr std::size_t GuardBytes = 16384;
+    static constexpr std::size_t FlexibleMost = std::size_t{128} << 20;
 private:
     inline static constexpr std::array<unsigned long long, 2> Canary{
         0x8d569a12e3c047bfULL, 0x729db60f24e1ac83ULL};
