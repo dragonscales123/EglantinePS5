@@ -26,6 +26,7 @@
 #include <sys/stat.h>
 extern "C" size_t eden_heap_last_failure(unsigned*, size_t*);
 extern "C" int sceKernelAvailableFlexibleMemorySize(std::size_t*);
+namespace Eden { void RunVideoBench(); } // video_bench.cpp
 // libavutil (its header is not on this file's include path).
 extern "C" int av_cpu_count(void);
 extern "C" void av_cpu_force_count(int count);
@@ -562,6 +563,7 @@ int main(int argc, char** argv) {
             if (threads > 0) av_cpu_force_count(threads);
             std::fprintf(stderr, "EDEN_VIDEO_THREADS counted=%d used=%d\n", counted, av_cpu_count());
         }
+        Eden::RunVideoBench();
         // The console's defaults for the core's switches (env.txt above wins). Without a fastmem
         // arena every guest read of a GPU-tracked page is a call; a Switch 2 title's reads of
         // pages with nothing to flush answer on the guest core instead of waiting for the GPU
