@@ -263,13 +263,13 @@ static void UpdateGrips(Core::System& system, Eden::Pad& pad) {
     }
 }
 
-#ifdef EDEN_PS5_RADV
+#ifdef EDEN_PS5_NIR
 void EdenRegisterNirBackend(); // nir_backend.cpp
 #endif
 
 int main(int argc, char** argv) {
     try {
-#ifdef EDEN_PS5_RADV
+#ifdef EDEN_PS5_NIR
         // Compute shaders reach RADV as NIR where translatable (nir_handoff.h; EDEN_NX2_NIR=0: SPIR-V).
         EdenRegisterNirBackend();
 #endif

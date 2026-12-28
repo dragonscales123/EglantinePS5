@@ -103,12 +103,6 @@ if(PS5_NATIVE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # The port's xbyak (jit-alias.cmake) is a generated header the JIT includes.
     target_include_directories(dynarmic BEFORE PUBLIC "${PORT_BUILD_DIR}/include")
     include("${EDEN_PORT_DIR}/jit-alias.cmake")
-    # Layouts the JIT (Eglantine/src/dynarmic) and the port's code agree on: compiled-block ranges by
-    # 4 KiB guest page, decoders that parse once, one page lookup for nearby A64 accesses, and the
-    # JIT state that lets any core run code another core compiled (one compiled-code namespace per
-    # guest process).
-    target_compile_definitions(dynarmic PRIVATE EDEN_BLOCK_RANGE_PAGES=1 EDEN_DECODER_ONE_PARSE=1
-        EDEN_PAGE_REUSE=1 EDEN_SHARED_JIT_LAYOUT=1)
 endif()
 
 # Core's NS query service owns this implementation from frontend_common.
@@ -621,7 +615,13 @@ if(EDEN_PS5_VULKAN)
     target_compile_definitions(eden-headless PRIVATE EDEN_PS5_VULKAN=1)
     if(EDEN_VULKAN_DRIVER STREQUAL "RADV")
         target_compile_definitions(eden-headless PRIVATE EDEN_PS5_RADV=1)
-        include("${EDEN_PORT_DIR}/nir_backend.cmake")
+        # Compute shaders as NIR: needs the core's old hand-off to the driver, which the current core
+        # does not have yet.
+        option(EDEN_PS5_NIR "Hand compute shaders to RADV as NIR" OFF)
+        if(EDEN_PS5_NIR)
+            target_compile_definitions(eden-headless PRIVATE EDEN_PS5_NIR=1)
+            include("${EDEN_PORT_DIR}/nir_backend.cmake")
+        endif()
     endif()
     target_include_directories(eden-headless BEFORE PRIVATE "${PORT_BUILD_DIR}/include")
 endif()
