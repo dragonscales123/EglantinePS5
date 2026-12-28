@@ -54,7 +54,7 @@ endif()
 # Clang 18 does not accept the upstream GCC TLS-dialect flag. Use the same
 # compiler-rt emulated TLS configuration already qualified by G6 on PS5.
 # Linux must match its system libstdc++'s native TLS ABI.
-foreach(eden_target common core audio_core video_core hid_core network input_common frontend_common shader_recompiler gpu_logging dynarmic)
+foreach(eden_target common common_exception_boundary core audio_core video_core hid_core network input_common frontend_common shader_recompiler gpu_logging dynarmic)
     if(TARGET ${eden_target})
         get_target_property(options ${eden_target} COMPILE_OPTIONS)
         if(options)
@@ -86,6 +86,10 @@ get_target_property(common_sources common SOURCES)
 list(REMOVE_ITEM common_sources host_memory.cpp sparse_large_vector.cpp)
 set_property(TARGET common PROPERTY SOURCES "${common_sources}")
 target_sources(common PRIVATE "${PORT_ROOT}/src/host_memory.cpp" "${PORT_ROOT}/src/memory_pages.cpp")
+# The core compiles without exceptions; the port's memory and device code reports failures with them.
+set_source_files_properties("${PORT_ROOT}/src/host_memory.cpp" "${PORT_ROOT}/src/memory_pages.cpp"
+    "${EDEN_PORT_DIR}/audio.cpp" "${EDEN_PORT_DIR}/vulkan_surface.cpp" "${EDEN_PORT_DIR}/vulkan_allocator.cpp"
+    TARGET_DIRECTORY common audio_core video_core PROPERTIES COMPILE_OPTIONS "-fexceptions")
 
 get_target_property(jit_sources dynarmic SOURCES)
 list(FILTER jit_sources EXCLUDE REGEX "exception_handler_posix\\.cpp$")

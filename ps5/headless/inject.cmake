@@ -28,6 +28,8 @@ endforeach()
 # the machine that built it: a package must not carry those. Before any target exists, so it holds
 # for every one.
 if(PS5_NATIVE)
+    # The C++ library's gaps, filled ahead of every C++ source.
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${EDEN_PORT_DIR}/compat/atomic_ref.h>")
     get_filename_component(EDEN_PORT_ROOT "${EDEN_PORT_DIR}/.." ABSOLUTE)
     add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}/="
                         "-ffile-prefix-map=${CMAKE_BINARY_DIR}/=build/"
