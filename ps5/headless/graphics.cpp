@@ -3,7 +3,7 @@
 #include "performance.h"
 #include "ordered_read_trace.h"
 #include "assets_dir.h"
-#include "thread_report.h"
+namespace Eden { void ReportThreads(); } // thread_report.cpp
 #include <glad/glad.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>

@@ -2,7 +2,6 @@
 // Development: what each thread of the app used of a CPU since the last call (env.txt
 // EDEN_THREAD_REPORT=1), from the kernel's own list of them. It names threads the port does not
 // start itself, such as dav1d's workers.
-#pragma once
 #ifdef PS5_NATIVE
 #include <algorithm>
 #include <cerrno>
@@ -11,13 +10,20 @@
 #include <cstdlib>
 #include <unordered_map>
 #include <vector>
+// compat/cxx.h takes the SDK's page macros away; its process headers need them.
+#include <sys/param.h>
+#ifndef PAGE_SHIFT
+#define PAGE_SHIFT 14
+#define PAGE_SIZE (1 << PAGE_SHIFT)
+#define PAGE_MASK (PAGE_SIZE - 1)
+#endif
 #include <sys/types.h>
 #include <sys/sysctl.h>
 #include <sys/user.h>
 #include <unistd.h>
 
 namespace Eden {
-inline void ReportThreads() {
+void ReportThreads() {
     static const bool wanted = std::getenv("EDEN_THREAD_REPORT") != nullptr;
     if (!wanted) return;
     static std::unordered_map<lwpid_t, unsigned long long> before;
