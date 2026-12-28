@@ -3537,7 +3537,49 @@ private:
     };
 
     static constexpr u32 NoSyncpoint = ~0U;
+#ifdef __PROSPERO__
+    static constexpr size_t MaxDecodedAhead = 6;
+
+    struct StepTimes {
+        using Clock = std::chrono::steady_clock;
+        enum Step { NoInput, NoImage, Release, Write, Syncpoint, Decode, Steps };
+        std::array<s64, Steps> total{};
+        std::array<s64, Steps> longest{};
+        Clock::time_point begun = Clock::now();
+        size_t frames{};
+        size_t inputs_waiting{};
+        size_t decoded_waiting{};
+        size_t samples{};
+        size_t dropped_before{};
+
+        void Add(Step step, Clock::time_point start) {
+            const s64 us = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
+            total[step] += us;
+            longest[step] = std::max(longest[step], us);
+        }
+
+        void Frame(size_t dropped) {
+            if (++frames < 120) {
+                return;
+            }
+            const s64 span = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - begun).count();
+            const auto each = [&](Step step) { return total[step] / static_cast<s64>(frames); };
+            LOG_INFO(Service,
+                     "vdec steps: {} frames in {} ms, {} dropped; us per frame (longest): no input {} ({}), "
+                     "no image {} ({}), release {} ({}), write {} ({}), syncpoint {} ({}), decode {} ({}); "
+                     "queued x100: inputs {}, decoded {}",
+                     frames, span / 1000, dropped - dropped_before, each(NoInput), longest[NoInput],
+                     each(NoImage), longest[NoImage], each(Release), longest[Release], each(Write),
+                     longest[Write], each(Syncpoint), longest[Syncpoint], each(Decode), longest[Decode],
+                     inputs_waiting * 100 / std::max<size_t>(samples, 1),
+                     decoded_waiting * 100 / std::max<size_t>(samples, 1));
+            *this = StepTimes{};
+            dropped_before = dropped;
+        }
+    };
+#else
     static constexpr size_t MaxDecodedAhead = 2;
+#endif
     static constexpr std::chrono::milliseconds FeedAheadWait{60};
     static constexpr u32 HostSyncpoints = 192;
     static constexpr u32 MaxDroppedInARow = 30;
@@ -3958,6 +4000,9 @@ private:
         std::unique_ptr<Tegra::Host1x::Nx2VideoDecoder> decoder;
         std::vector<Tegra::Host1x::Nx2Picture> pictures;
         std::vector<u8> bytes;
+#ifdef __PROSPERO__
+        StepTimes times;
+#endif
         std::unique_lock lk{m_mutex};
         u32 armed_syncpoint{HostSyncpoints};
         u32 armed_value{};
@@ -4021,7 +4066,14 @@ private:
                 if (Core::Det::ModeActive() || Core::SaveState::Enabled()) {
                     m_idle_cv.notify_all();
                 }
+#ifdef __PROSPERO__
+                const auto idle_from = StepTimes::Clock::now();
+                const auto idle_step = m_decoded.empty() ? StepTimes::NoInput : StepTimes::NoImage;
+#endif
                 m_cv.wait(lk);
+#ifdef __PROSPERO__
+                times.Add(idle_step, idle_from);
+#endif
             }
             m_idle = false;
             if (m_quit) {
@@ -4061,12 +4113,27 @@ private:
                     m_release_fences.erase(it);
                 }
                 lk.unlock();
+#ifdef __PROSPERO__
+                auto step_from = StepTimes::Clock::now();
+#endif
                 if (fence) {
                     WaitForRelease(*fence);
                 }
+#ifdef __PROSPERO__
+                times.Add(StepTimes::Release, step_from);
+                step_from = StepTimes::Clock::now();
+#endif
                 const auto [width, height] = WriteImage(decoder.get(), image, frame, bytes);
+#ifdef __PROSPERO__
+                times.Add(StepTimes::Write, step_from);
+                step_from = StepTimes::Clock::now();
+#endif
                 std::unique_lock sp_lk{m_syncpoint_mutex};
                 lk.lock();
+#ifdef __PROSPERO__
+                times.Add(StepTimes::Syncpoint, step_from);
+                times.Frame(m_frames_dropped);
+#endif
                 if (!m_flush && frame.picture && frame.picture->frame &&
                     MkwMovieActivity::IsLargeMovie(m_movie_program_id, frame.picture->width)) {
                     m_objects->mkw_movie_activity.RecordFrame(MkwMovieNow(system));
@@ -4099,6 +4166,11 @@ private:
                 }
                 continue;
             }
+#ifdef __PROSPERO__
+            times.inputs_waiting += m_inputs.Size();
+            times.decoded_waiting += m_decoded.size();
+            ++times.samples;
+#endif
             Input input = m_inputs.Pop();
             m_ready->room.store(!m_stream_ended && m_inputs.HasRoom(), std::memory_order_relaxed);
             if (m_wait_keyframe) {
@@ -4157,10 +4229,16 @@ private:
                          codec, frame_threads);
             }
             pictures.clear();
+#ifdef __PROSPERO__
+            const auto decode_from = StepTimes::Clock::now();
+#endif
             decoder->Decode(input.data, input.pts, pictures);
             if (input.end) {
                 decoder->Drain(pictures);
             }
+#ifdef __PROSPERO__
+            times.Add(StepTimes::Decode, decode_from);
+#endif
             if (!pictures.empty()) {
                 system.GPU().RecordNx2VideoFrame();
             }
