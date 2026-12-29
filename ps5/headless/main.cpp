@@ -73,6 +73,7 @@ extern "C" void eden_swap_session(int allowed) __attribute__((weak));
 #include "guest_clock.h"
 #include "performance.h"
 #include "crash_site.h"
+#include "hang_stacks.h"
 #include "core/memory.h"
 #include "video_core/dma_pusher.h"
 #include "video_core/host1x/host1x.h"
@@ -235,6 +236,24 @@ static void MoveGameFilesOutOfTheApp() {
 // held sideways (their hold type, set by the game), the DualSense is still held as usual, and
 // the pad also turns the stick, the button places and the motion by a quarter. Asked a few
 // times a second.
+#ifdef PS5_NATIVE
+// EDEN_HANG_STACKS=1: the running session, for the watchdog's report when nothing moves any more.
+static std::atomic<Core::System*> hang_system{nullptr};
+static void ReportGuestOfHang() {
+    Core::System* const system = hang_system.load(std::memory_order_acquire);
+    if (system == nullptr) return;
+    auto& syncpoints = system->Host1x().GetSyncpointManager();
+    for (unsigned point = 0; point < 192; ++point) {
+        const u32 guest = syncpoints.GetGuestSyncpointValue(point), host = syncpoints.GetHostSyncpointValue(point);
+        if (guest == 0 && host == 0) continue;
+        LOG_CRITICAL(Service, "EDEN_HANG_SYNCPOINT {} guest={:#x} host={:#x} host_waiters={}", point, guest, host,
+                     syncpoints.HasPendingHostActions(point));
+    }
+    for (auto& process : system->Kernel().GetProcessList())
+        Eden::CrashSite::DumpThreads(process->GetName().c_str(), *process);
+    LOG_CRITICAL(Service, "EDEN_HANG_END");
+}
+#endif
 static void UpdateGrips(Core::System& system, Eden::Pad& pad) {
     using Grip = Eden::Pad::Grip;
     static unsigned calls = 0;
@@ -1524,6 +1543,9 @@ int main(int argc, char** argv) {
                     completion->wake.notify_one();
                 });
                 SCOPE_EXIT {
+#ifdef PS5_NATIVE
+                    hang_system.store(nullptr, std::memory_order_release);
+#endif
                     if (system.IsPoweredOn()) system.ShutdownMainProcess();
                     system.RegisterExitCallback({});
                 };
@@ -1647,6 +1669,10 @@ int main(int argc, char** argv) {
                 Eden::Stall::Trace("main gpu_started");
 #endif
                 system.GetCpuManager().OnGpuReady();
+#ifdef PS5_NATIVE
+                hang_system.store(&system, std::memory_order_release);
+                Eden::HangStacks::report_guest.store(&ReportGuestOfHang, std::memory_order_release);
+#endif
                 passed("cpu_manager_ready");
 #if defined(EDEN_DEV_PROFILE) && defined(PS5_NATIVE)
                 Eden::Stall::Trace("main shader_cache");
@@ -2194,6 +2220,9 @@ int main(int argc, char** argv) {
                     Eden::Report("shutdown", "Development: holding the stop to check its limit");
                     for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));
                 }
+#endif
+#ifdef PS5_NATIVE
+                hang_system.store(nullptr, std::memory_order_release);
 #endif
                 system.ShutdownMainProcess();
                 Eden::Report("shutdown", "Game stopped; releasing renderer");

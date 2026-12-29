@@ -56,6 +56,10 @@
 #include "video_core/vulkan_common/vulkan_wrapper.h"
 #include "video_core/textures/decoders.h"
 
+#ifdef __PROSPERO__
+extern "C" [[gnu::weak]] bool eden_graphics_memory_short() noexcept;
+#endif
+
 namespace Vulkan {
 
 using Tegra::Engines::Fermi2D;
@@ -1251,6 +1255,21 @@ StagingBufferRef TextureCacheRuntime::UploadStagingBuffer(size_t size, bool defe
 
 void TextureCacheRuntime::BoundUploads(size_t upcoming) {
     staging_buffer_pool.BoundOutstanding(upcoming);
+}
+
+bool TextureCacheRuntime::ShortageReportDue() {
+#ifdef __PROSPERO__
+    static std::chrono::steady_clock::time_point last{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::seconds{5} || &eden_graphics_memory_short == nullptr ||
+        !eden_graphics_memory_short()) {
+        return false;
+    }
+    last = now;
+    return true;
+#else
+    return false;
+#endif
 }
 
 StagingBufferRef TextureCacheRuntime::DownloadStagingBuffer(size_t size, bool deferred) {

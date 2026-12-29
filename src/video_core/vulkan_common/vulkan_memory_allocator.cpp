@@ -103,6 +103,16 @@ namespace {
     }
 
 #ifdef __PROSPERO__
+    void ReportLargeAllocation(const char* what, u64 bytes, u32 first, u32 second, u32 format) {
+        static const bool enabled = std::getenv("EDEN_NX2_TC_LOG") != nullptr;
+        static std::atomic<u32> reported{};
+        if (enabled && bytes >= (u64{24} << 20) &&
+            reported.fetch_add(1, std::memory_order_relaxed) < 400) {
+            LOG_INFO(Render_Vulkan, "Large {}: {} MiB ({:#x}, {:#x}, format {})", what, bytes >> 20,
+                     first, second, format);
+        }
+    }
+
     template <typename Allocate>
     VkResult RetryAfterRecovery(VkResult result, u64 bytes, Allocate&& allocate) {
         if (result != VK_ERROR_OUT_OF_DEVICE_MEMORY || &eden_memory_recover == nullptr) {
@@ -556,6 +566,10 @@ vk::Image MemoryAllocator::CreateImage(const VkImageCreateInfo &ci, bool dedicat
     }
     vk::Check(result);
 
+#ifdef __PROSPERO__
+    ReportLargeAllocation("image", alloc_info.size, ci.extent.width, ci.extent.height,
+                          static_cast<u32>(ci.format));
+#endif
     if (spills != nullptr) {
         VkMemoryPropertyFlags property_flags{};
         vmaGetAllocationMemoryProperties(allocator, allocation, &property_flags);
@@ -677,6 +691,9 @@ vk::Buffer MemoryAllocator::CreateBuffer(const VkBufferCreateInfo &ci, MemoryUsa
 
 vk::Buffer MemoryAllocator::CreateBuffer(const VkBufferCreateInfo &ci, MemoryUsage usage,
                                          AllocationKind kind) const {
+#ifdef __PROSPERO__
+    ReportLargeAllocation("buffer", ci.size, ci.usage, static_cast<u32>(usage), 0);
+#endif
     auto const anv_flags = (usage == MemoryUsage::Stream
         && device.GetDriverID() == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA)
         ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT : 0;

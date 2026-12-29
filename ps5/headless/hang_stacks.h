@@ -41,6 +41,8 @@ struct Slot {
 inline Slot slots[256];
 inline std::atomic<unsigned> slot_count{0};
 inline std::atomic<unsigned long long> heartbeat{0};
+// What the game's own threads wait for and where its GPU counters stand (main.cpp), after the stacks.
+inline std::atomic<void (*)()> report_guest{nullptr};
 
 inline bool Enabled() {
     static const bool enabled = [] {
@@ -159,6 +161,7 @@ inline void Watch() {
         const double seconds = std::chrono::duration<double>(now - changed).count();
         if (seconds >= 8 && (reported_at == 0 || seconds - reported_at >= 60)) {
             Report(seconds);
+            if (const auto guest = report_guest.load(std::memory_order_acquire)) guest();
             reported_at = seconds;
         }
     }

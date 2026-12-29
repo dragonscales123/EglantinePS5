@@ -75,6 +75,8 @@ public:
 
     void BoundUploads(size_t upcoming);
 
+    bool ShortageReportDue();
+
     StagingBufferRef DownloadStagingBuffer(size_t size, bool deferred = false);
 
     void FreeDeferredStagingBuffer(StagingBufferRef& ref);

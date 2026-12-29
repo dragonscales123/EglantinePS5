@@ -284,6 +284,15 @@ void TextureCache<P>::RunGarbageCollector() {
         }
         if (must_download) {
             ResourceTrace::Image("gc-download", image, image_id.Value());
+#ifdef __PROSPERO__
+            static u32 reported_downloads{};
+            if (reported_downloads++ < 64) {
+                LOG_INFO(HW_GPU, "Collector writes back {:#x} (device {:#x}, {} KiB) {}x{} format {}",
+                         image.gpu_addr, image.cpu_addr, image.guest_size_bytes >> 10,
+                         image.info.size.width, image.info.size.height,
+                         static_cast<u32>(image.info.format));
+            }
+#endif
             auto map =
                 runtime.DownloadStagingBuffer(image.unswizzled_size_bytes, use_deferred_download);
             auto copies = FullDownloadCopies(image.info);
@@ -594,7 +603,11 @@ void TextureCache<P>::TickFrame() {
                   (log_details || Common::Log::IsLevelEnabled(Common::Log::Class::HW_GPU,
                                                               Common::Log::Level::Debug));
     static u64 frames{};
-    if (log_tc && ++frames % 600 == 0) {
+    bool report_due = false;
+    if constexpr (requires { runtime.ShortageReportDue(); }) {
+        report_due = log_tc && runtime.ShortageReportDue();
+    }
+    if (log_tc && (++frames % 600 == 0 || report_due)) {
         u64 image_bytes{};
         size_t images{};
         std::vector<std::pair<u64, const Image*>> largest;
