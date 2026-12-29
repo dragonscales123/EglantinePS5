@@ -250,7 +250,7 @@ static void ReportGuestOfHang() {
                      syncpoints.HasPendingHostActions(point));
     }
     for (auto& process : system->Kernel().GetProcessList())
-        Eden::CrashSite::DumpThreads(process->GetName().c_str(), *process);
+        Eden::CrashSite::DumpThreads(process->GetName(), *process);
     LOG_CRITICAL(Service, "EDEN_HANG_END");
 }
 #endif
