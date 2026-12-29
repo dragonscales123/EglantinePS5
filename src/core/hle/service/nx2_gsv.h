@@ -6,6 +6,10 @@
 
 #pragma once
 
+#ifdef __PROSPERO__
+extern "C" void eden_video_packet(unsigned long bytes);
+#endif
+
 #include <filesystem>
 #include <algorithm>
 #include <array>
@@ -3557,6 +3561,7 @@ private:
         void Packet(const std::vector<u8>& data, u64 pts) {
             bytes += data.size();
             largest = std::max(largest, data.size());
+            eden_video_packet(data.size());
             static std::FILE* const file = [] {
                 const char* const path = std::getenv("EDEN_PS5_VDEC_PACKETS");
                 return path != nullptr ? std::fopen(path, "wb") : nullptr;
