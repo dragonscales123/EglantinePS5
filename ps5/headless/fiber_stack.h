@@ -11,7 +11,7 @@
 #include <sys/mman.h>
 
 namespace Eden {
-// Keep the full guest-callback stack size. Anonymous CPU mappings use the console's
+// 1 MiB a stack (src/common/fiber.cpp; 2 MiB each, 99 of them were in the heap: 198 MiB). Anonymous CPU mappings use the console's
 // flexible pool, leaving direct memory for guest RAM and GPU resources. Guard pages
 // surround the usable stack. Exhaustion falls back to the existing heap domain, and so does
 // every stack over FlexibleMost: a game with 130 of them took 270 of the pool's 448 MiB, and the
@@ -64,7 +64,7 @@ public:
     std::size_t size() const noexcept { return bytes; }
     inline static std::atomic<unsigned long long> flexible_bytes{}, fallback_bytes{}, allocations{};
     static constexpr std::size_t GuardBytes = 16384;
-    static constexpr std::size_t FlexibleMost = std::size_t{128} << 20;
+    static constexpr std::size_t FlexibleMost = std::size_t{192} << 20;
 private:
     inline static constexpr std::array<unsigned long long, 2> Canary{
         0x8d569a12e3c047bfULL, 0x729db60f24e1ac83ULL};

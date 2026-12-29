@@ -24,6 +24,8 @@ namespace Common {
 
 #ifdef __OPENORBIS__
 constexpr size_t DEFAULT_STACK_SIZE = 128 * 4096;
+#elif defined(__PROSPERO__)
+constexpr size_t DEFAULT_STACK_SIZE = 256 * 4096;
 #else
 constexpr size_t DEFAULT_STACK_SIZE = 512 * 4096;
 #endif

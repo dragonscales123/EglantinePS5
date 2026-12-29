@@ -386,7 +386,11 @@ private:
     };
     std::vector<MeshArena> mesh_arenas;
     size_t mesh_arena_current{~size_t{}};
+#ifdef __PROSPERO__
+    u64 mesh_arena_size{16ULL << 20};
+#else
     u64 mesh_arena_size{64ULL << 20};
+#endif
     const MeshArena& AcquireMeshArena();
 
     struct ReusableDraw {

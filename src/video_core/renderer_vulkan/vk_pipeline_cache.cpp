@@ -461,6 +461,9 @@ size_t GetTotalPipelineWorkers(const Device& device) {
     if (const char* const forced = std::getenv("EDEN_NX2_PIPELINE_WORKERS")) {
         return std::clamp<size_t>(static_cast<size_t>(std::strtoull(forced, nullptr, 10)), 1, 32);
     }
+#ifdef __PROSPERO__
+    return 3;
+#endif
     const size_t hw_threads =
         std::max<size_t>(static_cast<size_t>(std::thread::hardware_concurrency()), 2ULL);
     const size_t max_core_threads = hw_threads - 1ULL;

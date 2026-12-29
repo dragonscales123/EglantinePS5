@@ -560,7 +560,7 @@ bool ArmDynarmic64::MakeJit(Common::PageTable* page_table, std::size_t address_s
                    : 0U;
     }();
     config.code_cache_size =
-        static_cast<u32>((requested_mib != 0 ? requested_mib : m_core_index < 3 ? 256U : 128U) *
+        static_cast<u32>((requested_mib != 0 ? requested_mib : m_core_index < 3 ? 176U : 128U) *
                          1_MiB);
 #endif
     return Dynarmic::TryCreateJit(config, m_jit);

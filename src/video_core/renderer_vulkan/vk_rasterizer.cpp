@@ -502,6 +502,15 @@ const RasterizerVulkan::MeshArena& RasterizerVulkan::AcquireMeshArena() {
         return mesh_arenas[mesh_arena_current];
     }
     const u64 max_size{(std::min)(u64{1} << 30, u64{device.GetMaxStorageBufferRange()})};
+#ifdef __PROSPERO__
+    constexpr size_t max_arenas = 6;
+    if (mesh_arenas.size() >= max_arenas &&
+        std::ranges::none_of(mesh_arenas, [this](const MeshArena& arena) {
+            return arena.counted || scheduler.IsFree(arena.tick);
+        })) {
+        scheduler.Wait(std::ranges::min_element(mesh_arenas, {}, &MeshArena::tick)->tick);
+    }
+#endif
     for (MeshArena& arena : mesh_arenas) {
         if (arena.counted || !scheduler.IsFree(arena.tick)) {
             continue;
