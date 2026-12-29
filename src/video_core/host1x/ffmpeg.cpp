@@ -278,7 +278,11 @@ bool HardwareContext::InitializeWithType(AVHWDeviceType type) {
 DecoderContext::DecoderContext(const Decoder& decoder) : m_decoder{decoder} {
     m_codec_context = avcodec_alloc_context3(m_decoder.GetCodec());
     av_opt_set(m_codec_context->priv_data, "tune", "zerolatency", 0);
+#ifdef __PROSPERO__
+    m_codec_context->thread_count = av_cpu_count();
+#else
     m_codec_context->thread_count = 0;
+#endif
     m_codec_context->thread_type &= ~FF_THREAD_FRAME;
 #if defined(__ANDROID__)
     m_codec_context->flags |= AV_CODEC_FLAG_LOW_DELAY;

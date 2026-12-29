@@ -554,8 +554,9 @@ int main(int argc, char** argv) {
                 std::printf("EDEN_ENV %s\n", entry.c_str());
             }
         }
-        // FFmpeg's decoders ask for one thread per CPU it counts (16 here). Fewer lost more frames of
-        // a 1080p60 AV1 movie: 6 dropped five times as many. EDEN_VIDEO_THREADS (env.txt) sets a number.
+        // The movie decoders get one thread per CPU FFmpeg counts (16 here; video_core/host1x/ffmpeg.cpp).
+        // Left to choose, dav1d counts CPUs with a call that fails on the console and takes one thread:
+        // a 1080p60 AV1 movie at 34 frames a second instead of 91. EDEN_VIDEO_THREADS (env.txt) sets a number.
         {
             const int counted = av_cpu_count();
             const char* const chosen = std::getenv("EDEN_VIDEO_THREADS");

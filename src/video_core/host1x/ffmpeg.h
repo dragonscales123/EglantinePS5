@@ -24,6 +24,7 @@ extern "C" {
 
 #include <libavcodec/avcodec.h>
 #include <libavcodec/codec.h>
+#include <libavutil/cpu.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 
