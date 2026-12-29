@@ -641,6 +641,12 @@ static unsigned long long GraphicsMemoryFree() {
     RefreshFreeMemory();
     return largest_free_block.load(std::memory_order_relaxed);
 }
+// What the core asks (vulkan_device.cpp, vk_staging_buffer_pool.cpp): the free part of the pool, 0
+// for "count the driver's own allocations" (dev-settings graphics_usage=driver), and whether it is short.
+extern "C" unsigned long long eden_graphics_memory_free() noexcept {
+    return graphics_usage_from_pool.load(std::memory_order_relaxed) ? GraphicsMemoryFree() : 0;
+}
+extern "C" bool eden_graphics_memory_short() noexcept { return GraphicsMemoryShort(); }
 [[maybe_unused]] static const bool graphics_memory_probe_installed =
     (graphics_memory_probe.store(&GraphicsMemoryShort, std::memory_order_relaxed),
      graphics_memory_free.store(&GraphicsMemoryFree, std::memory_order_relaxed), true);

@@ -57,6 +57,10 @@
 #include <android/api-level.h>
 #endif
 
+#ifdef __PROSPERO__
+extern "C" [[gnu::weak]] unsigned long long eden_graphics_memory_free() noexcept;
+#endif
+
 namespace Vulkan {
 using namespace Common::Literals;
 namespace {
@@ -954,9 +958,11 @@ VmaAllocator Device::CreateAllocator(bool externally_synchronized) const {
 
     VmaAllocatorCreateFlags flags =
         externally_synchronized ? VMA_ALLOCATOR_CREATE_EXTERNALLY_SYNCHRONIZED_BIT : 0;
+#ifndef __PROSPERO__
     if (extensions.memory_budget) {
         flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
     }
+#endif
     if (extensions.buffer_device_address) {
         flags |= VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
     }
@@ -2013,7 +2019,28 @@ void Device::ReleaseCustomBorderColorSamplers(size_t count) const {
     custom_border_color_samplers_used.fetch_sub(count, std::memory_order_relaxed);
 }
 
+std::optional<u64> Device::SharedPoolUsage() const {
+#ifdef __PROSPERO__
+    constexpr u64 full_scale = 6400_MiB;
+    const u64 free_bytes = &eden_graphics_memory_free != nullptr ? eden_graphics_memory_free() : 0;
+    if (free_bytes == 0) {
+        return std::nullopt;
+    }
+    const bool scaled = shared_pool_capacity != 0 && shared_pool_capacity < full_scale;
+    const double scale = scaled ? static_cast<double>(full_scale) /
+                                      static_cast<double>(shared_pool_capacity)
+                                : 1.0;
+    const u64 available = static_cast<u64>(static_cast<double>(free_bytes) * scale);
+    return device_access_memory - (std::min)(device_access_memory, available);
+#else
+    return std::nullopt;
+#endif
+}
+
 u64 Device::GetDeviceMemoryUsage() const {
+    if (const auto shared = SharedPoolUsage()) {
+        return *shared;
+    }
     VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{};
     budget.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
     physical.GetMemoryProperties(&budget);
@@ -2048,6 +2075,9 @@ u64 Device::GetDeviceMemoryBudget() const {
 }
 
 Device::DeviceMemoryPressure Device::GetDeviceMemoryPressure(VmaAllocator replay_allocator) const {
+    if (const auto shared = SharedPoolUsage()) {
+        return {.budget = device_access_memory, .occupied = *shared, .replay_allocator_slack = 0};
+    }
     if (!extensions.memory_budget) {
         return {};
     }
@@ -2151,6 +2181,13 @@ void Device::CollectPhysicalMemoryInfo() {
             device_access_memory = std::min<u64>(device_access_memory, normal_memory + scaler_memory);
         }
     }
+#ifdef __PROSPERO__
+    if (&eden_graphics_memory_free != nullptr) {
+        shared_pool_capacity = eden_graphics_memory_free();
+    }
+    LOG_INFO(Render_Vulkan, "Graphics memory: {} MiB for the caches, {} MiB free in the shared pool",
+             device_access_memory >> 20, shared_pool_capacity >> 20);
+#endif
 }
 
 void Device::CollectToolingInfo() {

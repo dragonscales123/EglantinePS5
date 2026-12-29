@@ -46,6 +46,8 @@ public:
 
     void TickFrame();
 
+    void BoundOutstanding(size_t upcoming);
+
 private:
     struct StreamBufferCommit {
         size_t upper_bound;
@@ -63,6 +65,7 @@ private:
         u64 index;
         u64 tick = 0;
         bool deferred{};
+        u64 capacity{};
 
         StagingBufferRef Ref() const noexcept {
             return {
@@ -105,6 +108,11 @@ private:
     void ReleaseCache(MemoryUsage usage);
 
     void ReleaseLevel(StagingBuffersCache& cache, size_t log2);
+
+    void ReleaseCompleted();
+
+    void ReportShortage(u64 outstanding) const;
+
     size_t Region(size_t iter) const noexcept {
         return iter / region_size;
     }

@@ -8,9 +8,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <limits>
 #include <utility>
 #include <vector>
 
+#include <boost/container/small_vector.hpp>
 #include <fmt/ranges.h>
 
 #include "common/alignment.h"
@@ -18,10 +22,15 @@
 #include "common/bit_util.h"
 #include "common/common_types.h"
 #include "common/literals.h"
+#include "common/logging.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_staging_buffer_pool.h"
 #include "video_core/vulkan_common/vulkan_device.h"
 #include "video_core/vulkan_common/vulkan_wrapper.h"
+
+#ifdef __PROSPERO__
+extern "C" [[gnu::weak]] bool eden_graphics_memory_short() noexcept;
+#endif
 
 namespace Vulkan {
 namespace {
@@ -139,6 +148,115 @@ void StagingBufferPool::TickFrame() {
     ReleaseCache(MemoryUsage::DeviceLocal);
     ReleaseCache(MemoryUsage::Upload);
     ReleaseCache(MemoryUsage::Download);
+#ifdef __PROSPERO__
+    if (&eden_graphics_memory_short != nullptr && eden_graphics_memory_short()) {
+        ReleaseCompleted();
+        ReportShortage(0);
+    }
+#endif
+}
+
+void StagingBufferPool::ReleaseCompleted() {
+    for (StagingBuffersCache* const cache : {&device_local_cache, &upload_cache, &download_cache}) {
+        for (StagingBuffers& level : *cache) {
+            size_t out = 0;
+            for (size_t i = 0; i < level.entries.size(); ++i) {
+                if (!level.entries[i].deferred && scheduler.IsFree(level.entries[i].tick)) {
+                    continue;
+                }
+                if (out != i) {
+                    level.entries[out] = std::move(level.entries[i]);
+                    level.free_ticks[out] = level.free_ticks[i];
+                }
+                ++out;
+            }
+            level.entries.erase(level.entries.begin() + out, level.entries.end());
+            level.free_ticks.resize(out);
+            level.delete_index = 0;
+            level.iterate_index = 0;
+        }
+    }
+}
+
+void StagingBufferPool::BoundOutstanding([[maybe_unused]] size_t upcoming) {
+#ifdef __PROSPERO__
+    constexpr u64 max_outstanding = u64{256} << 20;
+    constexpr u64 min_upload = u64{256} << 10;
+    if (upcoming < min_upload) {
+        return;
+    }
+    u64 outstanding = 0;
+    u64 newest = 0;
+    boost::container::small_vector<std::pair<u64, u64>, 32> busy;
+    for (const StagingBuffersCache* const cache : {&device_local_cache, &upload_cache}) {
+        for (const StagingBuffers& level : *cache) {
+            for (const StagingBuffer& entry : level.entries) {
+                if (entry.deferred || scheduler.IsFree(entry.tick)) {
+                    continue;
+                }
+                outstanding += entry.capacity;
+                newest = (std::max)(newest, entry.tick);
+                busy.emplace_back(entry.tick, entry.capacity);
+            }
+        }
+    }
+    if (busy.empty() || outstanding + 2 * u64{upcoming} <= max_outstanding) {
+        return;
+    }
+    const u64 before = outstanding;
+    if (newest >= scheduler.CurrentTick()) {
+        scheduler.Flush();
+    }
+    std::ranges::sort(busy);
+    u64 waited{};
+    for (const auto& [tick, bytes] : busy) {
+        if (outstanding + 2 * u64{upcoming} <= max_outstanding / 2) {
+            break;
+        }
+        outstanding -= bytes;
+        waited = tick;
+    }
+    scheduler.Wait(waited);
+    if (&eden_graphics_memory_short != nullptr && eden_graphics_memory_short()) {
+        ReleaseCompleted();
+    }
+    ReportShortage(before);
+#endif
+}
+
+void StagingBufferPool::ReportShortage([[maybe_unused]] u64 outstanding) const {
+#ifdef __PROSPERO__
+    static std::chrono::steady_clock::time_point last{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::seconds{2}) {
+        return;
+    }
+    last = now;
+    std::array<u64, 3> held{};
+    size_t kind = 0;
+    for (const StagingBuffersCache* const cache :
+         {&device_local_cache, &upload_cache, &download_cache}) {
+        for (const StagingBuffers& level : *cache) {
+            for (const StagingBuffer& entry : level.entries) {
+                held[kind] += entry.capacity;
+            }
+        }
+        ++kind;
+    }
+    std::array<VmaBudget, VK_MAX_MEMORY_HEAPS> budgets{};
+    vmaGetHeapBudgets(device.GetAllocator(), budgets.data());
+    u64 blocks = 0;
+    u64 used = 0;
+    for (const VmaBudget& budget : budgets) {
+        blocks += budget.statistics.blockBytes;
+        used += budget.statistics.allocationBytes;
+    }
+    LOG_INFO(Render_Vulkan,
+             "Graphics memory: {} MiB in blocks, {} MiB of it used; transfer buffers {} MiB GPU, {} "
+             "MiB upload, {} MiB download; {} MiB were waiting for the GPU",
+             blocks >> 20, used >> 20, held[0] >> 20, held[1] >> 20, held[2] >> 20,
+             outstanding >> 20);
+#endif
 }
 
 void StagingBufferPool::RefreshActiveRegions() {
@@ -234,6 +352,20 @@ std::optional<StagingBufferRef> StagingBufferPool::TryGetReservedBuffer(size_t s
     const u64 gpu_tick = scheduler.GetMasterSemaphore().KnownGpuTick();
     const auto is_free = [gpu_tick](u64 tick) { return tick <= gpu_tick; };
     auto& ticks = cache_level.free_ticks;
+#ifdef __PROSPERO__
+    for (size_t i = 0; i < ticks.size(); ++i) {
+        StagingBuffer& candidate = cache_level.entries[i];
+        if (candidate.capacity < size || !is_free(ticks[i])) {
+            continue;
+        }
+        cache_level.iterate_index = i + 1;
+        candidate.tick = deferred ? (std::numeric_limits<u64>::max)() : scheduler.CurrentTick();
+        candidate.deferred = deferred;
+        ticks[i] = candidate.tick;
+        return candidate.Ref();
+    }
+    return std::nullopt;
+#else
     const auto hint_it = ticks.begin() + cache_level.iterate_index;
     auto tick_it = std::find_if(hint_it, ticks.end(), is_free);
     if (tick_it == ticks.end()) {
@@ -250,15 +382,23 @@ std::optional<StagingBufferRef> StagingBufferPool::TryGetReservedBuffer(size_t s
     entry.deferred = deferred;
     *tick_it = entry.tick;
     return entry.Ref();
+#endif
 }
 
 StagingBufferRef StagingBufferPool::CreateStagingBuffer(size_t size, MemoryUsage usage, bool deferred) {
     auto const log2_size = Common::Log2Ceil<u32>(u32(size));
+    VkDeviceSize capacity = 1ULL << log2_size;
+#ifdef __PROSPERO__
+    constexpr VkDeviceSize step = VkDeviceSize{4} << 20;
+    if (size > 2 * step) {
+        capacity = Common::AlignUp(VkDeviceSize{size}, step);
+    }
+#endif
     VkBufferCreateInfo buffer_ci = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .pNext = nullptr,
         .flags = 0,
-        .size = 1ULL << log2_size,
+        .size = capacity,
         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                  VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                  VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
@@ -293,6 +433,7 @@ StagingBufferRef StagingBufferPool::CreateStagingBuffer(size_t size, MemoryUsage
         .index = unique_ids++,
         .tick = deferred ? (std::numeric_limits<u64>::max)() : scheduler.CurrentTick(),
         .deferred = deferred,
+        .capacity = capacity,
     });
     level.free_ticks.push_back(entry.tick);
     return entry.Ref();

@@ -2986,6 +2986,10 @@ void TextureCache<P>::RefreshContents(Image& image, ImageId image_id) {
         TrackImage(image, image_id);
     }
 
+    if constexpr (requires { runtime.BoundUploads(size_t{}); }) {
+        runtime.BoundUploads((std::min<size_t>)(image.guest_size_bytes, 32_MiB));
+    }
+
     if (True(image.flags & ImageFlagBits::SparseLayers)) {
         RefreshSparseLayers(image);
         return;
