@@ -2026,16 +2026,12 @@ void Device::ReleaseCustomBorderColorSamplers(size_t count) const {
 
 std::optional<u64> Device::SharedPoolUsage() const {
 #ifdef __PROSPERO__
-    constexpr u64 full_scale = 6400_MiB;
+    constexpr double weight = 2.5;
     const u64 free_bytes = &eden_graphics_memory_free != nullptr ? eden_graphics_memory_free() : 0;
     if (free_bytes == 0) {
         return std::nullopt;
     }
-    const bool scaled = shared_pool_capacity != 0 && shared_pool_capacity < full_scale;
-    const double scale = scaled ? static_cast<double>(full_scale) /
-                                      static_cast<double>(shared_pool_capacity)
-                                : 1.0;
-    const u64 available = static_cast<u64>(static_cast<double>(free_bytes) * scale);
+    const u64 available = static_cast<u64>(static_cast<double>(free_bytes) * weight);
     return device_access_memory - (std::min)(device_access_memory, available);
 #else
     return std::nullopt;
@@ -2187,11 +2183,12 @@ void Device::CollectPhysicalMemoryInfo() {
         }
     }
 #ifdef __PROSPERO__
+    u64 shared_pool_free = 0;
     if (&eden_graphics_memory_free != nullptr) {
-        shared_pool_capacity = eden_graphics_memory_free();
+        shared_pool_free = eden_graphics_memory_free();
     }
     LOG_INFO(Render_Vulkan, "Graphics memory: {} MiB for the caches, {} MiB free in the shared pool",
-             device_access_memory >> 20, shared_pool_capacity >> 20);
+             device_access_memory >> 20, shared_pool_free >> 20);
 #endif
 }
 

@@ -1362,7 +1362,6 @@ private:
     bool supports_conditional_barriers{};
     mutable std::atomic<size_t> custom_border_color_samplers_used{};
     u64 device_access_memory{};
-    u64 shared_pool_capacity{};
     u32 sets_per_pool{};
     NvidiaArchitecture nvidia_arch{NvidiaArchitecture::Arch_AmpereOrNewer};
 

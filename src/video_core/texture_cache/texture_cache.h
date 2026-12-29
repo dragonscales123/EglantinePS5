@@ -260,6 +260,11 @@ void TextureCache<P>::RunGarbageCollector() {
             (!high_priority_mode && must_download)) {
             return false;
         }
+#ifdef __PROSPERO__
+        if (must_download && total_used_memory < critical_memory) {
+            return false;
+        }
+#endif
         return true;
     };
     const auto Cleanup = [this, &num_iterations, &high_priority_mode, &aggressive_mode, &CanEvict,

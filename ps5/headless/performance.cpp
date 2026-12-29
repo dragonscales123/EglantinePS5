@@ -3,6 +3,7 @@
 #include "performance.h"
 #include "crash_report.h"
 #include "hang_stacks.h"
+#include "storage_paths.h"
 #include "hud.h"
 #include "stall_watchdog.h"
 #include "../src/fastmem.h"
@@ -640,6 +641,28 @@ static unsigned long long GraphicsMemoryFree() {
     if (GuestMemoryWanted()) return 1; // not 0: the caches read 0 as "not known"
     RefreshFreeMemory();
     return largest_free_block.load(std::memory_order_relaxed);
+}
+// Development: a file config/dev/<name> turns a switch on while a game runs (looked at once a second).
+extern "C" bool eden_dev_flag(const char* name) noexcept {
+    struct Flag { char name[32]; long long looked = 0; bool on = false; };
+    static std::mutex mutex;
+    static Flag flags[8];
+    std::lock_guard lock{mutex};
+    for (Flag& flag : flags) {
+        if (flag.name[0] == '\0') std::snprintf(flag.name, sizeof(flag.name), "%s", name);
+        if (std::strcmp(flag.name, name) != 0) continue;
+        if (const long long now = NowNs(); flag.looked == 0 || now - flag.looked > 1'000'000'000) {
+            flag.looked = now;
+            char path[128];
+            std::snprintf(path, sizeof(path), "%s/dev/%s", Eden::ConfigDir().c_str(), name);
+            struct stat info {};
+            const bool on = stat(path, &info) == 0;
+            if (on != flag.on) std::fprintf(stderr, "EDEN_DEV_FLAG %s=%d\n", name, int(on));
+            flag.on = on;
+        }
+        return flag.on;
+    }
+    return false;
 }
 // What the core asks (vulkan_device.cpp, vk_staging_buffer_pool.cpp): the free part of the pool, 0
 // for "count the driver's own allocations" (dev-settings graphics_usage=driver), and whether it is short.

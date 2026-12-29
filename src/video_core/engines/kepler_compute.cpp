@@ -51,6 +51,10 @@
 #include "video_core/textures/decoders.h"
 #include "video_core/native_tensor_programs.h"
 
+#ifdef __PROSPERO__
+extern "C" [[gnu::weak]] bool eden_dev_flag(const char* name) noexcept;
+#endif
+
 namespace Tegra::Engines {
 
 
@@ -1300,10 +1304,16 @@ bool KeplerCompute::ProcessOcarinaUpscale(u64 program_id, u64 native_key, u64 sh
         }
     }
     const bool dlss = rasterizer->UsesNvidiaDlss();
-    static const bool copy_aa = [] {
+    static const bool copy_requested = [] {
         const char* env = std::getenv("EDEN_NX2_OOT_AA");
         return env != nullptr && env[0] == '0';
     }();
+#ifdef __PROSPERO__
+    const bool copy_aa =
+        copy_requested || &eden_dev_flag == nullptr || !eden_dev_flag("oot-network");
+#else
+    const bool copy_aa = copy_requested;
+#endif
     if (program_id != Common::GameIds::OcarinaOfTimeProgramId || (!input_pass && !output_pass) ||
         (!dlss && !copy_aa)) {
         return false;
