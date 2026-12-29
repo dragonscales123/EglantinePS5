@@ -23,6 +23,7 @@
 #include <cstring>
 #include <mutex>
 #include <thread>
+#include <unistd.h>
 
 // The app's code, from the console link (tools/unwind.ld); weak: host tests link without it.
 extern const char __eden_text_start[] __attribute__((weak));
@@ -79,6 +80,21 @@ inline void OnSignal(int, siginfo_t*, void* context) {
     }
 }
 
+// Copies memory that may not be there: the kernel's write answers EFAULT where a read here would crash.
+inline bool SafeCopy(void* to, std::uintptr_t from, std::size_t size) {
+    static int ends[2] = {-1, -1};
+    if (ends[0] < 0 && pipe(ends) != 0) return false;
+    const ssize_t put = write(ends[1], reinterpret_cast<const void*>(from), size);
+    if (put <= 0) return false;
+    std::size_t got = 0;
+    while (got < static_cast<std::size_t>(put)) {
+        const ssize_t part = read(ends[0], static_cast<char*>(to) + got, static_cast<std::size_t>(put) - got);
+        if (part <= 0) return false;
+        got += static_cast<std::size_t>(part);
+    }
+    return got == size;
+}
+
 inline void Report(double seconds) {
     const auto code = reinterpret_cast<std::uintptr_t>(__eden_text_start);
     const auto code_end = __eden_text_end ? reinterpret_cast<std::uintptr_t>(__eden_text_end) : ~std::uintptr_t{0};
@@ -103,8 +119,10 @@ inline void Report(double seconds) {
                                  taken ? "regs" : "top", static_cast<unsigned long>(rip >= code && rip < code_end ? rip - code : rip));
         unsigned found = 0;
         for (std::uintptr_t at = from; at + 8 <= to && found < 96 && used < int(sizeof(line)) - 20; at += 8) {
-            std::uintptr_t value;
-            std::memcpy(&value, reinterpret_cast<const void*>(at), sizeof(value));
+            static std::uintptr_t page[512];
+            const std::uintptr_t start = at & ~std::uintptr_t{4095};
+            if ((at == from || at == start) && !SafeCopy(page, start, sizeof(page))) break;
+            const std::uintptr_t value = page[(at - start) / 8];
             if (value <= code || value >= code_end) continue;
             used += std::snprintf(line + used, sizeof(line) - used, " %lx", static_cast<unsigned long>(value - code));
             ++found;

@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <functional>
 #include <mutex>
+#include <thread>
 #include <span>
 #include <vector>
 
@@ -61,7 +62,7 @@ public:
                                  BufferCache& buffer_cache, TextureCache& texture_cache);
 
     bool IsBound() const noexcept {
-        return IsBuilt() && static_cast<bool>(pipeline);
+        return !skipping && IsBuilt() && static_cast<bool>(pipeline);
     }
 
     [[nodiscard]] bool IsRejected() const noexcept {
@@ -69,7 +70,7 @@ public:
     }
 
     [[nodiscard]] bool IsBuildTaskDone() const noexcept {
-        return build_task_done.load(std::memory_order::acquire);
+        return build_task_done.load(std::memory_order::acquire) && IsBuilt();
     }
 
     [[nodiscard]] bool IsBuilt() const noexcept {
@@ -110,6 +111,9 @@ public:
 
 private:
     void RunBuild();
+#ifdef __PROSPERO__
+    void WaitOrSkip();
+#endif
 
     const Device& device;
     vk::PipelineCache& pipeline_cache;
@@ -146,6 +150,9 @@ private:
     std::condition_variable build_condvar;
     std::mutex build_mutex;
     std::atomic_bool is_built{false};
+    bool build_wait_recorded{false};
+    bool skipping{false};
+    std::jthread build_helper;
 };
 
 }

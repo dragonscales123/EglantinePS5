@@ -200,6 +200,36 @@ void ComputePipeline::RunBuild() {
     build_task = nullptr;
 }
 
+#ifdef __PROSPERO__
+void ComputePipeline::WaitOrSkip() {
+    constexpr std::chrono::milliseconds longest_wait{3000};
+    if (IsBuilt()) {
+        skipping = false;
+        return;
+    }
+    if (skipping) {
+        return;
+    }
+    const auto begin = std::chrono::steady_clock::now();
+    if (!build_claimed.load() && !build_helper.joinable()) {
+        build_helper = std::jthread{[this] { RunBuild(); }};
+    }
+    {
+        std::unique_lock lock{build_mutex};
+        skipping = !build_condvar.wait_for(
+            lock, longest_wait, [this] { return is_built.load(std::memory_order::relaxed); });
+    }
+    if (skipping) {
+        LOG_WARNING(Render_Vulkan,
+                    "Compute pipeline {:016x} is still building after {} ms; its dispatches are "
+                    "left out until it is done",
+                    shader_hash, longest_wait.count());
+        return;
+    }
+    ReportPipelineBuildWait("Compute", shader_hash, begin);
+}
+#endif
+
 bool ComputePipeline::Configure(Tegra::Engines::KeplerCompute& kepler_compute,
                                 Tegra::MemoryManager& gpu_memory, Scheduler& scheduler,
                                 BufferCache& buffer_cache, TextureCache& texture_cache) {
@@ -402,6 +432,12 @@ bool ComputePipeline::Configure(Tegra::Engines::KeplerCompute& kepler_compute,
         }
     }
 
+#ifdef __PROSPERO__
+    if (!IsBuilt() || build_wait_recorded) {
+        build_wait_recorded = true;
+        scheduler.Record([this](vk::CommandBuffer) { WaitOrSkip(); });
+    }
+#else
     if (!IsBuilt()) {
         scheduler.Record([this](vk::CommandBuffer) {
             const auto begin = std::chrono::steady_clock::now();
@@ -414,6 +450,7 @@ bool ComputePipeline::Configure(Tegra::Engines::KeplerCompute& kepler_compute,
             ReportPipelineBuildWait("Compute", shader_hash, begin);
         });
     }
+#endif
 
     if (GPU::Logging::IsActive() &&
         Settings::values.gpu_log_vulkan_calls.GetValue()) {
