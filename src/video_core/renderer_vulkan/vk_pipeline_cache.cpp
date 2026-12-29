@@ -259,6 +259,10 @@ Shader::RuntimeInfo MakeRuntimeInfo(std::span<const Shader::IR::Program> program
     Shader::RuntimeInfo info;
     info.nan_safe_min_max = VideoCommon::Nx2Knob::NanSafeMinMaxOn();
     info.strict_fp_contraction = VideoCommon::Nx2Knob::StrictFpContractionOn();
+#ifdef __PROSPERO__
+    info.strict_fp_contraction |=
+        program.stage != Shader::Stage::Fragment && program.stage != Shader::Stage::Compute;
+#endif
     info.mesh_has_task =
         std::ranges::any_of(programs, [](const Shader::IR::Program& stage_program) {
             return stage_program.stage == Shader::Stage::Task;

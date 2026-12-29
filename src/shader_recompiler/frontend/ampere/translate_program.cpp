@@ -171,11 +171,16 @@ IR::Program TranslateProgram(ObjectPool<IR::Inst>& inst_pool, ObjectPool<IR::Blo
     const u64 native_key{NativeProgramKey(code)};
     const bool mkw_zero_depth_fallback =
         code.size_bytes() == 0x3b0 && native_key == 0x5a4f3726590efb17ULL;
-    constexpr u64 petal_depth_mesh = 0x0d5d4510b22e8ab5ULL;
-    constexpr u64 petal_color_mesh = 0xeb344e7e720c7782ULL;
+    [[maybe_unused]] constexpr u64 petal_depth_mesh = 0x0d5d4510b22e8ab5ULL;
+    [[maybe_unused]] constexpr u64 petal_color_mesh = 0xeb344e7e720c7782ULL;
+#ifdef __PROSPERO__
+    const bool strict_fp_contraction =
+        env.ShaderStage() != Stage::Fragment && env.ShaderStage() != Stage::Compute;
+#else
     const bool strict_fp_contraction =
         env.ShaderStage() == Stage::Mesh &&
         (native_key == petal_depth_mesh || native_key == petal_color_mesh);
+#endif
     const Maxwell::BlockTranslator block_translator = [&](IR::Block* block, u32 begin, u32 end) {
         TranslateBlock(env, block, code, begin, end, options, uses_async_copy,
                        required_texture_buffer, branch_targets, mkw_zero_depth_fallback,
