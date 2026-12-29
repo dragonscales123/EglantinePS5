@@ -261,7 +261,13 @@ private:
     Scheduler& scheduler;
 
     FrameDumpSchedule schedule;
+    bool ContinueInParts();
+
     bool previews_only{};
+    bool in_parts{};
+    bool part_full{};
+    u64 part_index{};
+    u64 part_begin{};
     u32 preview_max{};
     bool truncated{};
     std::filesystem::path directory;

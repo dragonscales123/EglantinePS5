@@ -1620,6 +1620,11 @@ void Device::RemoveUnsuitableExtensions() {
         extensions.custom_border_color =
             features.custom_border_color.customBorderColors &&
             features.custom_border_color.customBorderColorWithoutFormat;
+#ifdef __PROSPERO__
+        const char* const keep = std::getenv("EDEN_PS5_CUSTOM_BORDER");
+        extensions.custom_border_color =
+            extensions.custom_border_color && keep != nullptr && keep[0] == '1';
+#endif
     }
     RemoveExtensionFeatureIfUnsuitable(extensions.custom_border_color, features.custom_border_color,
                                        VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);

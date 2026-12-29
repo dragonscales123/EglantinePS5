@@ -91,6 +91,8 @@ inline void Report(double seconds) {
         for (int wait = 0; signalled && wait < 50 && !slot.taken.load(std::memory_order_acquire); ++wait)
             std::this_thread::sleep_for(std::chrono::milliseconds(4));
         const bool taken = slot.taken.load(std::memory_order_acquire);
+        // A thread that does not answer may have ended: its stack is no longer there to read.
+        if (!taken) continue;
         std::uintptr_t from = taken ? slot.rsp.load(std::memory_order_relaxed) : 0;
         if (from < slot.low || from >= slot.high) from = slot.high > (64u << 10) ? slot.high - (64u << 10) : slot.low;
         from &= ~std::uintptr_t{7};
@@ -159,6 +161,8 @@ inline void Watch() {
             continue;
         }
         const double seconds = std::chrono::duration<double>(now - changed).count();
+        // The launcher has no heartbeat: only a running game can hang.
+        if (!report_guest.load(std::memory_order_acquire)) continue;
         if (seconds >= 8 && (reported_at == 0 || seconds - reported_at >= 60)) {
             Report(seconds);
             if (const auto guest = report_guest.load(std::memory_order_acquire)) guest();

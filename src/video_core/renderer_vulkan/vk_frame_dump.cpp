@@ -38,6 +38,8 @@ namespace {
 using VideoCore::Surface::PixelFormat;
 
 constexpr size_t SIZE_CAP = size_t{2} << 30;
+constexpr size_t PART_CAP = size_t{96} << 20;
+constexpr size_t PART_IMAGE_CAP = size_t{40} << 20;
 std::atomic<bool> recording_sampled{};
 std::atomic<bool> recording_capture{};
 constexpr size_t STAGING_BUDGET = size_t{256} << 20;
@@ -389,6 +391,11 @@ FrameDump::FrameDump(const Device& device_, MemoryAllocator& memory_allocator_,
     const std::string_view value = at ? at : "60";
     schedule.Configure(value, directory / "capture.now",
                        sampled_value && *sampled_value != '\0' && *sampled_value != '0');
+    if (const char* const side = std::getenv("EDEN_NX2_FRAME_DUMP_PREVIEWS")) {
+        preview_max = static_cast<u32>(std::strtoul(side, nullptr, 10));
+        previews_only = preview_max != 0;
+        in_parts = previews_only;
+    }
     LOG_INFO(Render_Vulkan, "Frame dump armed: dir={} at={}",
              Common::FS::PathToUTF8String(directory), value);
 }
@@ -969,6 +976,17 @@ bool FrameDump::Record(const Target& target, std::string name, std::string tags)
         return false;
     }
     const size_t size = ImageBytes(target);
+    if (in_parts) {
+        const u64 index = part_index++;
+        if (index < part_begin || part_full || size > PART_IMAGE_CAP) {
+            return false;
+        }
+        if (recorded_bytes + size > PART_CAP) {
+            part_full = true;
+            part_begin = index;
+            return false;
+        }
+    }
     if (recorded_bytes + size > SIZE_CAP) {
         truncated = true;
         return false;
@@ -1212,6 +1230,31 @@ void FrameDump::EnqueueSummary(u64 ticket, bool aborted) {
              .ticket = ticket});
 }
 
+bool FrameDump::ContinueInParts() {
+    if (!in_parts || !part_full) {
+        return false;
+    }
+    EndPass();
+    Drain();
+    for (;;) {
+        {
+            std::scoped_lock lock{queue_mutex};
+            if (queue.empty()) {
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    recorded_bytes = 0;
+    part_index = 0;
+    part_full = false;
+    sequence = 0;
+    pass_index = 0;
+    draws = 0;
+    dispatches = 0;
+    return schedule.Arm(schedule.Sampled(), schedule.Buffers(), schedule.CaptureId());
+}
+
 void FrameDump::AbortCanceledCapture() {
     const u64 ticket = schedule.CaptureId();
     if (ticket == 0 || !schedule.Armed() || VideoCore::Nx2Debug::CaptureLive(ticket)) {
@@ -1234,9 +1277,15 @@ void FrameDump::TickFrame() {
     case FrameDumpSchedule::Step::None:
         return;
     case FrameDumpSchedule::Step::Finish:
+        if (ContinueInParts()) {
+            return;
+        }
         EnqueueSummary(schedule.CaptureId(), false);
         return;
     case FrameDumpSchedule::Step::Start:
+        if (writer.joinable()) {
+            return;
+        }
         break;
     }
     std::error_code error;

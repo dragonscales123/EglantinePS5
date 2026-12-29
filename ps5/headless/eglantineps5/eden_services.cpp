@@ -42,6 +42,8 @@
 #include <initializer_list>
 #include <map>
 #include <mutex>
+#include <fstream>
+#include <iterator>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -263,6 +265,37 @@ static std::string RomPath(const std::string& file) {
     return Eden::AssetsPath("roms/" + file);
 }
 
+// A picture in icons/ (<title ID>.jpg or .png) takes the place of the game's own icon, which is 256 pixels
+// a side: the cover is made from it, up to 1024, when there is none yet or the picture is newer. False
+// when there is no such picture, or it cannot be read.
+bool OwnIcon(std::uint64_t title_id, const std::string& cover) {
+    if (title_id == 0) return false;
+    char id[17]{};
+    std::snprintf(id, sizeof(id), "%016llX", static_cast<unsigned long long>(title_id));
+    for (const char* extension : {".jpg", ".png"}) {
+        const std::string path = Eden::IconsDir() + "/" + id + extension;
+        struct stat picture {}, made {};
+        if (stat(path.c_str(), &picture) != 0 || !S_ISREG(picture.st_mode) || picture.st_size <= 0 ||
+            picture.st_size > (16 << 20))
+            continue;
+        // The mark says which picture the cover was made from.
+        const std::string mark = cover + ".icon";
+        const std::string stamp = std::string{extension} + " " + std::to_string(picture.st_size) + " " +
+                                  std::to_string(static_cast<long long>(picture.st_mtime));
+        std::string marked;
+        if (std::ifstream file{mark}; file) std::getline(file, marked);
+        if (marked == stamp && stat(cover.c_str(), &made) == 0) return true;
+        std::ifstream file{path, std::ios::binary};
+        const std::string bytes{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+        if (!eden_write_cover_tga_sized(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), cover.c_str(), 1024))
+            continue;
+        std::ofstream{mark, std::ios::trunc} << stamp;
+        return true;
+    }
+    (void)std::remove((cover + ".icon").c_str());
+    return false;
+}
+
 // The cached cover of a ROM, extracted from it when missing; empty when it has none.
 std::string EnsureCover(const std::string& filename, std::string* title = nullptr) {
     const std::string cover = CoverPath(filename);
@@ -270,6 +303,7 @@ std::string EnsureCover(const std::string& filename, std::string* title = nullpt
     const std::string rom = RomPath(filename);
     if (!Eden::FileExists(rom)) return {};
     (void)mkdir(Eden::CoversDir().c_str(), 0777);
+    (void)mkdir(Eden::IconsDir().c_str(), 0777);
     char extracted[513]{};
     const int metadata = eden_extract_game_metadata(rom.c_str(), Eden::AssetsPath("keys").c_str(), cover.c_str(),
                                                     extracted, sizeof(extracted));
@@ -277,6 +311,7 @@ std::string EnsureCover(const std::string& filename, std::string* title = nullpt
         SaveTitle(filename, extracted);
         if (title) *title = extracted;
     }
+    if (OwnIcon(eden_game_title_id(rom.c_str()), cover)) return cover;
     if (metadata & EDEN_METADATA_COVER) return cover;
     Eden::Report("cover", ("No cover extracted from " + filename).c_str());
     return Eden::FileExists(cover) ? cover : std::string{};
@@ -1057,6 +1092,7 @@ std::vector<pe::ui::Game> EdenServices::games() {
     std::vector<pe::ui::Game> games;
     (void)mkdir(Eden::ConfigDir().c_str(), 0777);
     (void)mkdir(Eden::CoversDir().c_str(), 0777);
+    (void)mkdir(Eden::IconsDir().c_str(), 0777);
     std::error_code directory_error;
     auto entries = Eden::ReadNativeDirectory(Eden::AssetsPath("roms"), directory_error);
     // Without a roms folder there are still the download sources' games.
@@ -1120,11 +1156,14 @@ std::vector<pe::ui::Game> EdenServices::games() {
                 game.name = title;
                 SaveTitle(file, game.name);
             }
-            if ((metadata & EDEN_METADATA_COVER) && std::rename(staged.c_str(), cover.c_str()) == 0)
+            game.title_id = eden_game_title_id(path.c_str());
+            if (OwnIcon(game.title_id, cover)) {
+                game.cover = cover;
+                (void)std::remove(staged.c_str());
+            } else if ((metadata & EDEN_METADATA_COVER) && std::rename(staged.c_str(), cover.c_str()) == 0)
                 game.cover = cover;
             else
                 (void)std::remove(staged.c_str());
-            game.title_id = eden_game_title_id(path.c_str());
             // The game's own language (Library > Game settings > Language) or Settings > Language.
             const GameLanguage language = LanguageFor(path, game.title_id, Eden::PreferencesFor(game.title_id).language);
             game.addons = AddOnSummary(game.title_id);

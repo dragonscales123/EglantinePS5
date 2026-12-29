@@ -62,6 +62,8 @@ inline std::string ConfigDir() { return std::string{kDataDir} + "/config"; }
 // The logs alone have a place in the sandbox: they are how a start without access is looked into.
 inline std::string LogsDir() { return FilesystemAccess() ? std::string{kDataDir} + "/logs" : "/download0/eden-headless-g7"; }
 inline std::string CoversDir() { return std::string{kDataDir} + "/covers"; }
+// Pictures that replace a game's own icon: <title ID>.jpg or .png.
+inline std::string IconsDir() { return std::string{kDataDir} + "/icons"; }
 inline std::string UserDir() { return std::string{kDataDir} + "/user"; }
 inline std::string ConfigFile(std::string_view name) { return ConfigDir() + "/" + std::string(name); }
 inline std::string LogFile(std::string_view name) { return LogsDir() + "/" + std::string(name); }

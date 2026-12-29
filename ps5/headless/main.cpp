@@ -922,6 +922,15 @@ int main(int argc, char** argv) {
         Settings::values.gpu_accuracy.SetValue(Settings::GpuAccuracy::High);
         Settings::values.current_gpu_accuracy = Settings::GpuAccuracy::High;
         Settings::values.dma_accuracy.SetValue(Settings::DmaAccuracy::Default);
+#ifdef PS5_NATIVE
+        // The console's driver draws a pipeline whose vertex shader reads no attribute wrong with dynamic
+        // vertex input: a full-screen pass covers the picture with one colour (dev_vulkan.h,
+        // static_vertex_input). Every pipeline has its vertex input built in. EDEN_PS5_DYNAMIC_VERTEX_INPUT=1
+        // (env.txt) restores the dynamic one.
+        if (const char* dynamic_input = std::getenv("EDEN_PS5_DYNAMIC_VERTEX_INPUT");
+            dynamic_input == nullptr || dynamic_input[0] != '1')
+            Settings::values.vertex_input_dynamic_state.SetValue(false);
+#endif
         Settings::values.memory_layout_mode = Settings::MemoryLayout::Memory_4Gb;
         // A development run that names jit_list in dev-settings decides the block list by itself.
         [[maybe_unused]] bool dev_block_list = false;  // read where a session applies its settings
@@ -1545,6 +1554,7 @@ int main(int argc, char** argv) {
                 SCOPE_EXIT {
 #ifdef PS5_NATIVE
                     hang_system.store(nullptr, std::memory_order_release);
+                Eden::HangStacks::report_guest.store(nullptr, std::memory_order_release);
 #endif
                     if (system.IsPoweredOn()) system.ShutdownMainProcess();
                     system.RegisterExitCallback({});
@@ -2223,6 +2233,7 @@ int main(int argc, char** argv) {
 #endif
 #ifdef PS5_NATIVE
                 hang_system.store(nullptr, std::memory_order_release);
+                Eden::HangStacks::report_guest.store(nullptr, std::memory_order_release);
 #endif
                 system.ShutdownMainProcess();
                 Eden::Report("shutdown", "Game stopped; releasing renderer");

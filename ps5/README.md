@@ -123,6 +123,8 @@ Extracted games can also be copied as `roms/<game>/exefs/main` with `romfs/` bes
 
 An extracted dump can also be one `.nup` file in `roms/` ([NUP](https://github.com/a55uka/nup), made with its `nup pack` from the folders above). It needs no keys. The Library shows its title and icon, and it starts like the extracted folder it was made from: the newest update in it overrides the base, file by file, and mods apply. Files compressed in it are read as the game asks for them; one larger than 8 MiB is unpacked once into `/data/eglantineps5/user/cache/nup/` (named after its SHA-256) and read from there afterwards. DLC packed into a `.nup` is not loaded yet.
 
+A picture can take the place of a game's own icon, which is only 256 pixels a side: put it in `/data/eglantinenx2/icons` as `<title ID>.jpg` or `<title ID>.png` (for example `0400486024DEC000.jpg`), square and up to 1024 pixels a side. The Library uses it the next time it reads the games; without the picture, the game's own icon is back. `ps5/tools/fetch-icons.py <console address>` downloads the 1024-pixel ones from the eShop on a PC and copies them there.
+
 The folder browser shows how many keys, firmware files, and games each folder holds, so you can check a folder before selecting it. Moving your files later only needs a new selection in Settings; saved settings, covers, and recently played games carry over.
 
 ### App data

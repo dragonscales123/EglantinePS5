@@ -23,6 +23,8 @@ int eden_extract_game_metadata(const char* rom_path, const char* keys_dir,
 // A cover in a picture file's bytes (PNG or JPEG, as a download source sends it) as the TGA the
 // launcher draws, at most 512 pixels a side. Nonzero when it was written.
 int eden_write_cover_tga(const unsigned char* encoded, size_t size, const char* cover_tga_path);
+// The same, at most `largest` pixels a side.
+int eden_write_cover_tga_sized(const unsigned char* encoded, size_t size, const char* cover_tga_path, int largest);
 
 // The languages the game declares in its own control data (NACP flags: bit n is NS
 // ApplicationLanguage n), or 0 when they cannot be read.

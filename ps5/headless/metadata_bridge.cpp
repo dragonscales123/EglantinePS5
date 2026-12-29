@@ -225,15 +225,19 @@ bool WriteTga(const FileSys::VirtualFile& icon, const char* output) {
 }
 }
 
-int eden_write_cover_tga(const unsigned char* encoded, size_t size, const char* cover_tga_path) {
+int eden_write_cover_tga_sized(const unsigned char* encoded, size_t size, const char* cover_tga_path, int largest) {
     if (!encoded || !size || size > (64u << 20) || !cover_tga_path) return 0;
     // Written beside, then moved into place: the menu may be drawing the old one.
     const std::string staged = std::string{cover_tga_path} + ".new";
-    if (!WriteTgaBytes(encoded, size, staged.c_str(), 512) || std::rename(staged.c_str(), cover_tga_path) != 0) {
+    if (!WriteTgaBytes(encoded, size, staged.c_str(), largest) || std::rename(staged.c_str(), cover_tga_path) != 0) {
         (void)std::remove(staged.c_str());
         return 0;
     }
     return 1;
+}
+
+int eden_write_cover_tga(const unsigned char* encoded, size_t size, const char* cover_tga_path) {
+    return eden_write_cover_tga_sized(encoded, size, cover_tga_path, 512);
 }
 
 uint64_t eden_game_title_id(const char* rom_path) {

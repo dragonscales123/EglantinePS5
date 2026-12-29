@@ -66,10 +66,11 @@ Cover Textures::cover(const std::string &path, float size)
 {
     if (path.empty())
         return {0, 0.0f, true};
-    // Covers are 256 pixels a side: draw a small one from a halved copy, which
-    // a single-level texture cannot do for itself.
+    // A game's own icon is 256 pixels a side, a picture in its place up to 1024:
+    // one drawn smaller is halved first, which a single-level texture cannot do
+    // for itself. The level is the least width it is halved to.
     const float pixels = size * output_scale_;
-    const int level = pixels > 128.0f ? 0 : pixels > 64.0f ? 1 : 2;
+    const int level = pixels > 512.0f ? 4 : pixels > 256.0f ? 3 : pixels > 128.0f ? 2 : pixels > 64.0f ? 1 : 0;
     const std::string key = path + '#' + static_cast<char>('0' + level);
     auto it = covers_.find(key);
     if (it == covers_.end())
@@ -102,7 +103,7 @@ void Textures::pump(float dt, int budget)
         gfx::Image image;
         if (!services_.load_image(entry.path, &image))
             continue; // stays without a texture: the placeholder is drawn
-        for (int level = 0; level < entry.level && image.width > 64; ++level)
+        while (image.width / 2 >= (64 << entry.level))
             image = gfx::halve(image);
         entry.texture = create(image);
         --budget;
