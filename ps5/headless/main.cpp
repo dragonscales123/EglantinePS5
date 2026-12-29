@@ -64,6 +64,7 @@ extern "C" void eden_swap_session(int allowed) __attribute__((weak));
 #ifdef EDEN_PS5_OPENGL
 #include "graphics.h"
 #include "video_core/renderer_base.h"
+#include "video_core/shader_warm/shader_warm_builder.h"
 #include "video_core/rasterizer_interface.h"
 #endif
 #ifdef PS5_NATIVE
@@ -1713,6 +1714,16 @@ int main(int argc, char** argv) {
 #if defined(EDEN_DEV_PROFILE) && defined(PS5_NATIVE)
                     Eden::Stall::Trace("main cache_load");
 #endif
+                    // The compute shaders of the game's own archives, found once per game (warm-compute.bin) and
+                    // then built here, before the game runs: some take the driver seconds. They only fill the
+                    // driver's cache. EDEN_NX2_COMPUTE_PRECACHE=0 leaves them out.
+                    if (const char* precache = std::getenv("EDEN_NX2_COMPUTE_PRECACHE"); !precache || precache[0] != '0') {
+                        const auto found_start = std::chrono::steady_clock::now();
+                        if (VideoCommon::ShaderWarm::RefreshWarmFiles(system, system.GetApplicationProcessProgramID(), {}))
+                            Eden::Report("loader", fmt::format("Game shaders found in {} ms",
+                                std::chrono::duration_cast<std::chrono::milliseconds>(
+                                    std::chrono::steady_clock::now() - found_start).count()).c_str());
+                    }
                     system.Renderer().ReadRasterizer()->LoadDiskResources(
                         system.GetApplicationProcessProgramID(), std::stop_token{},
                         [&](VideoCore::LoadCallbackStage stage, size_t value, size_t count) {

@@ -1760,6 +1760,9 @@ void PipelineCache::LoadDiskResources(u64 title_id, std::stop_token stop_loading
     }
     if (!stop_loading.stop_requested()) {
         StartShaderPrecache(title_id);
+#ifdef __PROSPERO__
+        FinishShaderPrecache(stop_loading, callback);
+#endif
     }
 }
 
@@ -2633,7 +2636,11 @@ void PipelineCache::StartShaderPrecache(u64 title_id) {
         write_marker();
         return;
     }
+#ifdef __PROSPERO__
+    const size_t threads = 4;
+#else
     const size_t threads = BackgroundPipelineThreads(device);
+#endif
     LOG_INFO(Render_Vulkan,
              "Shader precache: building {} of {} compute programs in the background ({} threads)",
              programs.size(), entries, threads);
@@ -2735,6 +2742,32 @@ void PipelineCache::ClaimPrecacheProgram(const ComputePipelineCacheKey& key) {
     precache_condvar.wait_for(lock, std::chrono::milliseconds{250},
                               [&] { return state.load() != PrecacheState::Building; });
 }
+
+#ifdef __PROSPERO__
+void PipelineCache::FinishShaderPrecache(std::stop_token stop_loading,
+                                         const VideoCore::DiskResourceLoadCallback& callback) {
+    if (!precache_workers) {
+        return;
+    }
+    constexpr std::chrono::minutes longest{15};
+    const size_t total = precache_left.load(std::memory_order_relaxed);
+    for (;;) {
+        const size_t left = precache_left.load(std::memory_order_acquire);
+        callback(VideoCore::LoadCallbackStage::Build, total - (std::min)(left, total), total);
+        if (left == 0) {
+            break;
+        }
+        if (stop_loading.stop_requested() ||
+            std::chrono::steady_clock::now() - precache_start > longest) {
+            LOG_INFO(Render_Vulkan, "Shader precache: {} of {} programs left for the next start",
+                     left, total);
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{100});
+    }
+    StopShaderPrecache();
+}
+#endif
 
 void PipelineCache::StopShaderPrecache() {
     precache_stop.store(true, std::memory_order_relaxed);

@@ -428,6 +428,10 @@ private:
     std::unique_ptr<Common::ThreadWorker> background_workers;
 
     void StartShaderPrecache(u64 title_id);
+#ifdef __PROSPERO__
+    void FinishShaderPrecache(std::stop_token stop_loading,
+                              const VideoCore::DiskResourceLoadCallback& callback);
+#endif
     void StopShaderPrecache();
     bool RuntimeBuildsBusy(bool count_background) const;
     void WaitForIdleRuntimeBuilds(const std::atomic_bool& stop, bool count_background,
