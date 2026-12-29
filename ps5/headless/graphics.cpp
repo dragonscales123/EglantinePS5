@@ -3,7 +3,6 @@
 #include "performance.h"
 #include "ordered_read_trace.h"
 #include "assets_dir.h"
-namespace Eden { void ReportThreads(); } // thread_report.cpp
 #include <glad/glad.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -766,9 +765,6 @@ void GraphicsWindow::OnFrameDisplayed() {
                     frame_sample_count / (now - frame_sample_start),
                     frame_sample_worst * 1000.0, frame_total, Display::skipped_frames.load(),
                     Display::game_millihertz.load() / 1000.0);
-#ifdef PS5_NATIVE
-                Eden::ReportThreads();
-#endif
 #ifdef EDEN_DEV_PROFILE
                 std::printf("EDEN_VULKAN_INTERVALS v1=%u v2=%u v3=%u v4plus=%u half=%u\n", interval_hist[0],
                             interval_hist[1], interval_hist[2], interval_hist[3], interval_hist[4]);

@@ -26,6 +26,7 @@
 #include "core/hle/service/nvdrv/devices/nvhost_gpu.h"
 #include "core/hle/service/nvdrv/devices/nx2_stub_device.h"
 #include "core/hle/service/nvdrv/nvdrv.h"
+#include "video_core/defer_gpu_queue.h"
 #include "video_core/control/channel_state.h"
 #include "video_core/gpu.h"
 #include "video_core/host1x/host1x.h"
@@ -139,6 +140,7 @@ void nvhost_as_gpu::OnOpen(NvCore::SessionId session_id, DeviceFD fd) {
 }
 
 bool nvhost_as_gpu::Nx2Map(u64 gpu_address, u64 cpu_address, u64 size) {
+    const Tegra::DeferGpuQueue defer;
     std::scoped_lock lock(mutex);
     auto* session = container.GetSession(nx2_session);
     if (!gmmu || session == nullptr) {
@@ -187,6 +189,7 @@ bool nvhost_as_gpu::Nx2Map(u64 gpu_address, u64 cpu_address, u64 size) {
 }
 
 void nvhost_as_gpu::Nx2Unmap(u64 gpu_address, u64 size) {
+    const Tegra::DeferGpuQueue defer;
     std::scoped_lock lock(mutex);
     if (!gmmu) {
         return;
@@ -196,6 +199,7 @@ void nvhost_as_gpu::Nx2Unmap(u64 gpu_address, u64 size) {
 }
 
 void nvhost_as_gpu::Nx2Release(u64 cpu_address, u64 size) {
+    const Tegra::DeferGpuQueue defer;
     std::scoped_lock lock(mutex);
     const auto it = nx2_device_ranges.find({cpu_address, size});
     if (it == nx2_device_ranges.end()) {
@@ -224,6 +228,7 @@ void nvhost_as_gpu::Nx2Release(u64 cpu_address, u64 size) {
 }
 
 void nvhost_as_gpu::RollbackNx2Init() {
+    const Tegra::DeferGpuQueue defer;
     std::scoped_lock lock(mutex);
     auto& smmu = system.Host1x().MemoryManager();
     auto* session = container.GetSession(nx2_session);
@@ -277,6 +282,7 @@ void nvhost_as_gpu::RollbackNx2Init() {
 }
 
 bool nvhost_as_gpu::Nx2Sparse(u64 gpu_address, u64 size, bool create) {
+    const Tegra::DeferGpuQueue defer;
     std::scoped_lock lock(mutex);
     if (!gmmu) {
         return false;
@@ -339,6 +345,7 @@ bool nvhost_as_gpu::Nx2BackSparse(u64 gpu_address, u64 cpu_address, u64 size) {
 }
 
 bool nvhost_as_gpu::Nx2SparseTile(u64 gpu_address, u64 cpu_address, u64 size) {
+    const Tegra::DeferGpuQueue defer;
     std::scoped_lock lock(mutex);
     auto it = nx2_sparse_ranges.upper_bound(gpu_address);
     auto* session = container.GetSession(nx2_session);

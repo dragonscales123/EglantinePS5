@@ -46,6 +46,7 @@ extern "C" void eden_video_packet(unsigned long bytes);
 #include "common/thread.h"
 #include "core/core.h"
 #include "core/device_memory.h"
+#include "video_core/defer_gpu_queue.h"
 #include "video_core/nx2_diag.h"
 #include "video_core/nx2_spikes.h"
 #include "video_core/rasterizer_interface.h"
@@ -991,6 +992,7 @@ private:
                  w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
         if (last > start && ((last + 1 - start) % Core::Memory::YUZU_PAGESIZE) == 0) {
             const u64 size = last + 1 - start;
+            const Tegra::DeferGpuQueue defer;
             std::scoped_lock lk{m_region_mutex};
             FreeReleasedRegions();
             if ((w[7] & SparseRegionFlag) == 0) {
@@ -1036,6 +1038,7 @@ private:
         const u64 last = u64{w[5]} | (u64{w[6]} << 32);
         LOG_DEBUG(Service, "nx2:gpu 215 destroy sparse region [{:#x}, {:#x}] words {:#x} {:#x} {:#x} {:#x}",
                  first, last, w[1], w[2], w[7], w[8]);
+        const Tegra::DeferGpuQueue defer;
         std::scoped_lock lk{m_region_mutex};
         FreeReleasedRegions();
         if (m_gpu_only_ranges.erase(first) != 0 && last > first) {
@@ -1085,6 +1088,7 @@ private:
         const size_t count = data.size() / sizeof(SparseMapRequest);
         std::vector<u8> kinds(count);
         {
+            const Tegra::DeferGpuQueue defer;
             std::scoped_lock lk{m_region_mutex};
             FreeReleasedRegions();
             ++m_tile_calls;

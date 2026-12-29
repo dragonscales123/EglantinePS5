@@ -26,7 +26,7 @@ Settings, saves, logs and caches are in `/data/eglantinenx2`. Keys, firmware and
 - MihawkGen frame generation; a session set to it runs without frame generation
 - the texture store (BC7) for ASTC textures converted ahead of time
 - room ping and cancelling a room join
-- its memory work inside the GPU caches, and its GPU queue deadlock fixes: the core has changed
+- its memory work inside the GPU caches: the core has changed
   there since, and whether the PS5 still needs them has to be seen on the console
 
 ## Source checks

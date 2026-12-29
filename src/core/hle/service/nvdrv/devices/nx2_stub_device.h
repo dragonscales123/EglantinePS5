@@ -20,6 +20,7 @@
 #include "common/logging.h"
 #include "core/hle/service/nvdrv/devices/nvdevice.h"
 #include "core/savestate/enabled.h"
+#include "video_core/defer_gpu_queue.h"
 
 namespace Service::Nvidia::Devices {
 
@@ -53,6 +54,7 @@ public:
     }
 
     void MapAt(u64 gpu_address, u64 cpu_address, u64 size) {
+        const Tegra::DeferGpuQueue defer;
         std::scoped_lock lk{mutex};
         TrimMappings(gpu_address, size);
         mappings.push_back({gpu_address, cpu_address, size});
@@ -64,6 +66,7 @@ public:
     }
 
     void Unmap(u64 gpu_address, u64 size) {
+        const Tegra::DeferGpuQueue defer;
         std::scoped_lock lk{mutex};
         TrimMappings(gpu_address, size);
         for (auto& [owner, listener] : listeners) {
@@ -81,6 +84,7 @@ public:
             std::scoped_lock lk{device_mutex};
             device_ranges.erase(cpu_address);
         }
+        const Tegra::DeferGpuQueue defer;
         std::scoped_lock lk{mutex};
         for (auto& [owner, listener] : listeners) {
             if (listener.release) {
@@ -90,6 +94,7 @@ public:
     }
 
     void CreateSparse(u64 gpu_address, u64 size) {
+        const Tegra::DeferGpuQueue defer;
         std::scoped_lock lk{mutex};
         sparse_regions[gpu_address] = size;
         for (auto& [owner, listener] : listeners) {
@@ -100,6 +105,7 @@ public:
     }
 
     void DestroySparse(u64 gpu_address, u64 size) {
+        const Tegra::DeferGpuQueue defer;
         std::scoped_lock lk{mutex};
         sparse_regions.erase(gpu_address);
         if (Core::SaveState::Enabled()) {
@@ -128,6 +134,7 @@ public:
     }
 
     void MapSparseTile(u64 gpu_address, u64 cpu_address, u64 size) {
+        const Tegra::DeferGpuQueue defer;
         std::scoped_lock lk{mutex};
         if (Core::SaveState::Enabled()) {
             TrimSparsePages(gpu_address, size);
@@ -148,6 +155,7 @@ public:
                                    SparseListener sparse_listener = {},
                                    BackListener back_listener = {},
                                    TileListener tile_listener = {}) {
+        const Tegra::DeferGpuQueue defer;
         std::scoped_lock lk{mutex};
         const bool strict = Core::SaveState::Enabled();
         for (const auto& m : mappings) {

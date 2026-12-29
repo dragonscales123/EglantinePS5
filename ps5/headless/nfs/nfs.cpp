@@ -1,3 +1,7 @@
+#ifdef PS5_NATIVE
+#include <pthread.h>
+#include <pthread_np.h>
+#endif
 #include <unordered_map>
 /*
  * EglantinePS5 - games on NFS servers (from SwanStationPS5): the shares, and the C library's file calls passed through them.
@@ -147,6 +151,7 @@ struct Cache
     std::map<uint64_t, Block> blocks; // by block number
     size_t bytes = 0;
     uint64_t want = 0; // the block the game is at: it is read first, and the ones after it
+    uint64_t run = 2;  // how many blocks to read ahead: grows while the game reads on, small again after a jump
     bool stop = false, failed = false, worker_on = false;
     std::thread worker;
 };
@@ -774,9 +779,23 @@ size_t cache_cap()
     return std::max<size_t>(kCacheTotal / static_cast<size_t>(n), kCacheLeast);
 }
 
+// The game is at block `number` now (called with c->m). A game that reads one big container jumps between its files all the
+// time: with the whole cache read ahead after every jump, Ocarina of Time took 88 MB/s from the server for as long as it ran.
+void moved_to(Cache *c, uint64_t number)
+{
+    if (c->want == number)
+        return;
+    c->run = number == c->want + 1 ? std::min<uint64_t>(c->run * 2, kCacheTotal / kBlock) : 2;
+    c->want = number;
+    c->cv.notify_all();
+}
+
 // The thread of a big file: the block the game wants first, then the ones after it, as far as its share of memory goes.
 void read_ahead(File *f)
 {
+#ifdef PS5_NATIVE
+    pthread_set_name_np(pthread_self(), "nfs:ahead");
+#endif
     Cache *c = f->cache;
     const uint64_t blocks = (f->size + kBlock - 1) / kBlock;
     std::unique_lock<std::mutex> lk(c->m);
@@ -784,7 +803,7 @@ void read_ahead(File *f)
     {
         const uint64_t at = c->want;
         const size_t cap = cache_cap();
-        const uint64_t ahead = (cap / kBlock) * 7 / 8; // what would be dropped at once is not read
+        const uint64_t ahead = std::min<uint64_t>(c->run + 1, (cap / kBlock) * 7 / 8); // what would be dropped at once is not read
         uint64_t target = ~0ull;
         if (!c->blocks.count(at) && at < blocks)
             target = at;
@@ -837,16 +856,12 @@ size_t block_bytes(File *f, uint64_t number, size_t offset, uint8_t *dst, size_t
             const Block &b = it->second;
             const size_t take = offset < b.len ? std::min(n, b.len - offset) : 0;
             memcpy(dst, b.data + offset, take);
-            if (c->want != number)
-            {
-                c->want = number;
-                c->cv.notify_all();
-            }
+            moved_to(c, number);
             return take;
         }
         if (f->share->dead || c->failed)
             return 0;
-        c->want = number;
+        moved_to(c, number);
         if (!c->worker_on && f->size > kReadAhead && !c->stop)
         {
             c->worker_on = true;

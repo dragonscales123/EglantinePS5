@@ -447,8 +447,7 @@ if(EDEN_PS5_OPENGL)
     endif()
     set(PS5OpenGL_DIR "${gl46}/lib/cmake/PS5OpenGL" CACHE PATH "Frozen Eden graphics SDK" FORCE)
     find_package(PS5OpenGL CONFIG REQUIRED PATHS "${gl46}/lib/cmake/PS5OpenGL" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
-    target_sources(eden-headless PRIVATE "${EDEN_PORT_DIR}/graphics.cpp" "${EDEN_PORT_DIR}/thread_report.cpp"
-        "${EDEN_PORT_DIR}/video_bench.cpp")
+    target_sources(eden-headless PRIVATE "${EDEN_PORT_DIR}/graphics.cpp" "${EDEN_PORT_DIR}/video_bench.cpp")
     # dav1d is linked inside libavcodec.a; its headers are in its own prefix beside FFmpeg's.
     set_source_files_properties("${EDEN_PORT_DIR}/video_bench.cpp" PROPERTIES
         INCLUDE_DIRECTORIES "${FFMPEG_DIR}/../../dav1d-native/install/include")

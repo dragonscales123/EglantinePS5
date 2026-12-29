@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <list>
 #include <memory>
+#include <functional>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -31,6 +32,7 @@
 #include "core/gpu_dirty_memory_manager.h"
 #include "core/hle/service/nvdrv/nvdata.h"
 #include "core/perf_stats.h"
+#include "video_core/defer_gpu_queue.h"
 #include "video_core/cdma_pusher.h"
 #include "video_core/control/channel_state.h"
 #include "video_core/control/scheduler.h"
@@ -54,6 +56,35 @@
 #include "video_core/shader_notify.h"
 
 namespace Tegra {
+
+#ifdef __PROSPERO__
+namespace {
+thread_local unsigned defer_depth = 0;
+thread_local std::vector<std::function<void()>> deferred_queue;
+
+bool DeferQueued(std::function<void()>&& push) {
+    if (defer_depth == 0) {
+        return false;
+    }
+    deferred_queue.push_back(std::move(push));
+    return true;
+}
+}
+
+DeferGpuQueue::DeferGpuQueue() {
+    ++defer_depth;
+}
+
+DeferGpuQueue::~DeferGpuQueue() {
+    if (--defer_depth != 0) {
+        return;
+    }
+    auto queued = std::exchange(deferred_queue, {});
+    for (auto& push : queued) {
+        push();
+    }
+}
+#endif
 
 struct GPU::Impl {
     explicit Impl(Core::System& system_, bool is_async_, bool use_nvdec_)
@@ -336,6 +367,14 @@ struct GPU::Impl {
     }
 
     void RunInOrder(std::function<void()>&& func) {
+#ifdef __PROSPERO__
+        if (defer_depth != 0) {
+            DeferQueued([this, func = std::move(func)]() mutable {
+                gpu_thread.Run(std::move(func), true);
+            });
+            return;
+        }
+#endif
         gpu_thread.Run(std::move(func), true);
     }
 
@@ -347,14 +386,19 @@ struct GPU::Impl {
             pending_maps.push_back({id, gpu_addr, gpu_addr + size});
             pending_map_count.store(pending_maps.size(), std::memory_order_release);
         }
-        gpu_thread.Run(
-            [this, id, func = std::move(func)] {
-                func();
-                std::scoped_lock lock{pending_maps_mutex};
-                std::erase_if(pending_maps, [id](const PendingMap& map) { return map.id == id; });
-                pending_map_count.store(pending_maps.size(), std::memory_order_release);
-            },
-            true, true);
+        auto run = [this, id, func = std::move(func)] {
+            func();
+            std::scoped_lock lock{pending_maps_mutex};
+            std::erase_if(pending_maps, [id](const PendingMap& map) { return map.id == id; });
+            pending_map_count.store(pending_maps.size(), std::memory_order_release);
+        };
+#ifdef __PROSPERO__
+        if (defer_depth != 0) {
+            DeferQueued([this, run]() mutable { gpu_thread.Run(std::move(run), true, true); });
+            return;
+        }
+#endif
+        gpu_thread.Run(std::move(run), true, true);
     }
 
     bool IsMapPending(GPUVAddr gpu_addr, u64 size) const {

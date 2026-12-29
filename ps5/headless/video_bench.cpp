@@ -23,6 +23,7 @@
 #include <sys/cpuset.h>
 #include <time.h>
 #include <dav1d/dav1d.h>
+#include "hang_stacks.h"
 
 extern "C" unsigned dav1d_get_cpu_flags_x86(void);
 extern "C" void dav1d_set_cpu_flags_mask(unsigned mask);
@@ -191,18 +192,20 @@ void Compare() {
 extern "C" void eden_video_packet(unsigned long bytes) {
     ++game_packets;
     game_bytes += bytes;
+    static const bool compare = std::getenv("EDEN_VIDEO_AB") != nullptr;
+    static std::atomic<bool> started{false};
+    if (compare && !started.exchange(true)) std::thread(Compare).detach();
 }
 extern "C" void __wrap_pthread_set_name_np(pthread_t thread, const char* name) {
     __real_pthread_set_name_np(thread, name);
+    if (name != nullptr && std::strncmp(name, "nfs:", 4) == 0) Eden::HangStacks::Note(name);
     if (name == nullptr || std::strcmp(name, "dav1d-worker") != 0) return;
+    Eden::HangStacks::Note("dav1d");
     worker_created_mask = CurrentMask();
     if (const auto mask = worker_mask.load()) (void)SetMask(mask);
     const int index = slot_count.fetch_add(1);
     if (index < 64) slots[index] = {pthread_self(), pthread_getthreadid_np()};
     ++worker_seen;
-    static const bool compare = std::getenv("EDEN_VIDEO_AB") != nullptr;
-    static std::atomic<bool> started{false};
-    if (compare && !started.exchange(true)) std::thread(Compare).detach();
 }
 
 namespace Eden {
