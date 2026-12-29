@@ -98,6 +98,23 @@ vk::Buffer CreateBuffer(const Device& device, const MemoryAllocator& memory_allo
     }
     return memory_allocator.CreateBuffer(buffer_ci, MemoryUsage::DeviceLocal);
 }
+
+#ifdef __PROSPERO__
+constexpr size_t MaxCopiesPerSubmission = 8192;
+
+void SubmitLongCopyRuns(Scheduler& scheduler, size_t regions) {
+    static u64 tick = 0;
+    static size_t copies = 0;
+    if (scheduler.CurrentTick() != tick) {
+        tick = scheduler.CurrentTick();
+        copies = 0;
+    }
+    copies += 1 + regions;
+    if (copies >= MaxCopiesPerSubmission) {
+        scheduler.Flush();
+    }
+}
+#endif
 }
 
 Buffer::Buffer(BufferCacheRuntime& runtime, VideoCommon::NullBufferParams null_params)
@@ -640,6 +657,9 @@ void BufferCacheRuntime::CopyBuffer(VkBuffer dst_buffer, VkBuffer src_buffer,
          VideoCommon::Nx2GpuSide::On(VideoCommon::Nx2GpuSide::Opt::CopyBatch))) {
         scheduler.RecordUpload(src_buffer, dst_buffer,
                                std::span<const VkBufferCopy>{vk_copies.data(), vk_copies.size()});
+#ifdef __PROSPERO__
+        SubmitLongCopyRuns(scheduler, vk_copies.size());
+#endif
         return;
     }
     scheduler.Record([src_buffer, dst_buffer, vk_copies, barrier](vk::CommandBuffer cmdbuf) {
@@ -653,6 +673,9 @@ void BufferCacheRuntime::CopyBuffer(VkBuffer dst_buffer, VkBuffer src_buffer,
                                    vk::PIPELINE_STAGE_GRAPHICS_COMPUTE_TRANSFER, 0, WRITE_BARRIER);
         }
     });
+#ifdef __PROSPERO__
+    SubmitLongCopyRuns(scheduler, vk_copies.size());
+#endif
 }
 
 void BufferCacheRuntime::PreCopyBarrier() {
