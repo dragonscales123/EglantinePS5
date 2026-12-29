@@ -53,10 +53,13 @@ def main():
     ftp.connect(args.host, args.port, timeout=20)
     ftp.login()
     def listing(folder):
+        # The console's server has no NLST: names are the last column of its LIST.
+        lines = []
         try:
-            return {Path(name).name for name in ftp.nlst(folder)}
+            ftp.retrlines(f"LIST {folder}", lines.append)
         except ftplib.all_errors:
             return set()
+        return {fields[8] for fields in (line.split(None, 8) for line in lines) if len(fields) == 9}
     wanted = {title.upper() for title in args.titles}
     for file in sorted(name for name in listing(f"{args.data}/covers") if name.endswith(".name")):
         text = io.BytesIO()
@@ -67,6 +70,8 @@ def main():
         print(f"{name}: {found or 'not in the title list'}")
         if found:
             wanted.add(found)
+    if not wanted:
+        sys.exit("no games: open the launcher's Library once, or give title IDs")
     try:
         ftp.mkd(f"{args.data}/icons")
     except ftplib.all_errors:
